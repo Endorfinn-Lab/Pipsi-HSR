@@ -4,8 +4,8 @@
 struct OPTIONS
 {
 	unsigned char MenuKey = VK_INSERT;
-	bool MenuCustomScale = TRUE;
-	float MenuCustomScaleValue = 1.5f;
+	bool MenuCustomScale = FALSE;
+	float MenuCustomScaleValue = 1.0f;
 
 	bool FpsIndicator = TRUE;
 
@@ -22,8 +22,6 @@ struct OPTIONS
 	int FpsUnlockerValue = 120;
 
 	bool DumbEnemies = FALSE;
-	unsigned char DumbEnemiesKey = 0;
-	bool DumbEnemiesKeyHeld = FALSE;
 
 	bool GlobalSpeedChanger = FALSE;
 	unsigned char GlobalSpeedChangerKey = 0;
@@ -31,7 +29,7 @@ struct OPTIONS
 	float GlobalSpeedChangerValue = 2.0f;
 
 	bool Noclip = FALSE;
-	unsigned char NoclipKey = VK_F8;
+	unsigned char NoclipKey = 0;
 	bool NoclipKeyHeld = FALSE;
 	float NoclipSpeed = 15.0f;
 	bool NoclipUseCameraDirection = FALSE;
@@ -70,12 +68,6 @@ struct OPTIONS
 	bool AutoLootOtherCollectibles = FALSE;
 	float AutoLootRange = 30.0f;
 
-	// Legacy Auto Quest fields. The feature was removed; these remain only so
-	// existing config.cfg files keep their byte layout for the options below.
-	bool AutoQuest = FALSE;
-	float AutoQuestDelay = 1.0f;
-	bool AutoQuestAutoTalk = TRUE;
-
 	// Auto Dialogue
 	bool AutoDialogue = FALSE;
 	unsigned char AutoDialogueKey = 0;
@@ -84,8 +76,6 @@ struct OPTIONS
 
 	// Remove skip dialogue confirmation
 	bool RemoveSkipDialogueConfirm = FALSE;
-	unsigned char RemoveSkipDialogueConfirmKey = 0;
-	bool RemoveSkipDialogueConfirmKeyHeld = FALSE;
 
 	// Teleport to marked quest
 	bool TeleportToQuest = FALSE;
@@ -94,19 +84,25 @@ struct OPTIONS
 
 	// Infinite Technique
 	bool InfiniteTechnique = FALSE;
-	unsigned char InfiniteTechniqueKey = 0;
-	bool InfiniteTechniqueKeyHeld = FALSE;
 
 	// Unlock Auto Battle
 	bool UnlockAutoBattle = FALSE;
-	unsigned char UnlockAutoBattleKey = 0;
-	bool UnlockAutoBattleKeyHeld = FALSE;
 
 	// Vacuum Monster
 	bool VacuumMonster = FALSE;
 	unsigned char VacuumMonsterKey = 0;
 	bool VacuumMonsterKeyHeld = FALSE;
 	float VacuumMonsterRadius = 25.0f;
+
+	// Auto Puzzle
+	bool AutoPuzzle = FALSE;
+	unsigned char AutoPuzzleKey = 0;
+	bool AutoPuzzleKeyHeld = FALSE;
+
+	// Config schema version. Bumped when the saved option layout/defaults
+	// change; older config.cfg files are discarded and recreated with
+	// defaults instead of restoring stale menu/toggle state.
+	unsigned int ConfigVersion = 2;
 };
 
 extern OPTIONS Options;

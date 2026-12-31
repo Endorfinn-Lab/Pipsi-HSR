@@ -219,6 +219,18 @@ namespace ImGui
 			}
 		}
 
+		ImGui::SameLine();
+
+		if (SmallButton("Reset"))
+		{
+			*p_key = 0x00;
+
+			if (p_held)
+			{
+				*p_held = false;
+			}
+		}
+
 		ImGui::PopID();
 	}
 

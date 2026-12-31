@@ -11,16 +11,17 @@ This project is for educational and research purposes only.
 
 - Auto Battle Unlock (unlock the auto-battle button and remove stage restrictions)
 - Auto Dialogue (advances dialogue text, stops at choices)
+- Auto Puzzle (auto-completes Cable, Optical Illusion, Rubik Cube, Rotate Pillar, Insertion and Jigsaw puzzles)
 - Battle Speed Changer
 - Dumb Enemies
 - FOV Changer
 - FPS Indicator
 - FPS Unlocker
 - Free Camera
-- Global Speed Changer (Adventure tab; speeds walking, world simulation and Unity-scaled UI/animations)
+- Global Speed Changer (Adventure tab; speeds walking, world simulation, and UI; stays active in dialogues/menus)
 - Hide UI
 - Infinite Technique
-- Noclip (with configurable toggle key)
+- Noclip (with configurable toggle key; default NONE)
 - Peeking
 - Remove Skip Confirmation (skip story/dialogue confirmation dialog)
 - Skip Cutscene
@@ -29,9 +30,9 @@ This project is for educational and research purposes only.
 - Teleport to Marked Quest (one-shot teleport to the tracked quest's in-map objective)
 - Vacuum Monster (pull nearby overworld monsters with adjustable radius)
 - Version status and automatic SDK update helper (4.8.0)
-- Launcher (starts the game suspended and injects the DLL)
+- Launcher (requests administrator rights, starts the game suspended and injects the DLL)
 
-Menu credit: **Endorfinn-Lab**.
+Menu credit is shown under **Misc -> Credits: Endorfinn-Lab**.
 
 # Step-by-step Build Guide
 
@@ -107,7 +108,7 @@ The **Misc -> Version & Updates** panel shows the detected game version against 
 2. Keep `launcher.exe` and `Pipsi-HSR.dll` in the same folder.
 3. Run `launcher.exe` (or `dist\launcher.exe`).
 
-The launcher finds the installed game from the Windows registry, starts `StarRail.exe` suspended, injects `Pipsi-HSR.dll`, and then resumes the game with the correct working directory. If detection fails, a file dialog lets you select `StarRail.exe`.
+The launcher requests administrator rights automatically (UAC) before launching, finds the installed game from the Windows registry, starts `StarRail.exe` suspended, injects `Pipsi-HSR.dll`, and then resumes the game with the correct working directory. If detection fails, a file dialog lets you select `StarRail.exe`. `--dry-run` is informational only and does not request elevation.
 
 Useful launcher options:
 
@@ -116,7 +117,9 @@ launcher.exe --dry-run
 launcher.exe --game "D:\Games\HoYoPlay\games\Star Rail Games\StarRail.exe" --dll ".\Pipsi-HSR.dll"
 ```
 
-If the game requires administrator rights, run `launcher.exe` as administrator. Press **INSERT** in game to open the menu.
+Approve the UAC prompt when it appears. Press **INSERT** in game to open the menu.
+
+**Menu and hotkeys:** The menu defaults to scale **1.0×** with a larger base window. Custom scale is available under **Misc -> Menu Settings**. Toggle hotkeys default to **NONE** (the checkbox alone controls the feature); click a hotkey to assign a key, press **Escape** to clear it, or use its **Reset** button. The **Menu Key** also has a Reset button back to INSERT. **Remove Skip Confirmation**, **Infinite Technique**, **Dumb Enemies** and **Unlock Auto Battle** are checkbox-only and have no hotkey/toggle mode.
 
 **Skip Cutscene:** Enable it under the **Adventure** tab. It shows and unlocks the in-game skip button on video cutscenes; click the game's skip button to skip the cutscene. Enable **Auto Skip** to end video cutscenes directly as soon as they start playing.
 
@@ -130,22 +133,24 @@ If the game requires administrator rights, run `launcher.exe` as administrator. 
 
 **Teleport to Marked Quest:** Under the **Adventure** tab, enable **Teleport to Marked Quest**. Each time the toggle is switched on it looks up the currently tracked quest's active in-map NPC or prop objective and teleports you next to it, then stops. If the objective is on another map, is not loaded, or requires combat/anchor/minigame handling, the status line explains why and no teleport happens. Toggle it off and on again to teleport again. Map switching is not performed automatically.
 
-**Infinite Technique:** Under the **Adventure** tab, enable **Infinite Technique**. It keeps the overworld Technique Point (Maze MP) pool full and prevents technique MP from being consumed while you use techniques. Server-side validation may still reject a technique in situations where the server independently requires points.
+**Infinite Technique:** Under the **Adventure** tab, enable **Infinite Technique**. Each technique cast still runs the game's normal cost request (so the server authorizes and executes the technique), then restores the local Technique Point (Maze MP) pool to full. The player is kept topped up between casts as well. The client-side cost gate is also bypassed. If the server tracks its own MP, casts may eventually be rejected once the server-side pool is exhausted; the local bar can still look full.
 
-**Noclip:** Under the **Adventure** tab, tick **Enable** and then press the bound key (**F8** by default) to toggle Noclip on/off. Set the key to **NONE** to remain active whenever the checkbox is enabled. Use `WASD` to move, `Space`/`Ctrl` for up/down, and `Shift` to boost. Noclip only moves while the game is in Adventure mode, focused, and player control is not locked.
+**Noclip:** Under the **Adventure** tab, tick **Enable**. The toggle key defaults to **NONE**, so Noclip is active whenever the checkbox is enabled; click the key button to bind a key if you want a hotkey toggle, or use **Reset** to return it to NONE. Use `WASD` to move, `Space`/`Ctrl` for up/down, and `Shift` to boost. Noclip only moves while the game is in Adventure mode, focused, and player control is not locked.
 
 **Unlock Auto Battle:** Under the **Battle** tab, enable **Unlock Auto Battle**. It makes the Auto Battle feature available (system-open checks report it unlocked), bypasses stage/forbid checks, and turns auto-battle on once at the start of each battle. The persisted in-game Auto Battle setting is restored if you later disable the feature while no longer forcing it. Use of this in restricted/tutorial stages can conflict with server-side rules.
 
 **Vacuum Monster:** Under the **Adventure** tab, enable **Vacuum Monster** and set **Radius**. Every tick it gathers living regular overworld monsters within the radius around the player and pulls them onto a small ring near you. Special encounters (FarmElement / Stagnant Shadow, Rogue relic guardians) are left untouched, as are monsters too far above/below your current floor. It pauses when the game is unfocused, in dialogue/performance, or when player control is locked (including UI locks).
 
-**Global Speed Changer:** Under the **Adventure** tab, enable **Global Speed Changer** and set **Speed**. In Adventure mode it drives the game's simulation speed (overworld walking/movement and world simulation) together with `Time.timeScale` for Unity-scaled animations/UI, so walking speed, game animations and Unity-scaled interface animations run faster together. It pauses automatically during dialogue/performance, UI/fullscreen/pause locks and when the game is unfocused, and restores the previous time scale when disabled. Real-time HUD elements, the ImGui menu and other interface elements that use Unity's unscaled/real-time clocks are left at normal speed because forcing unscaled time is unsafe for input/audio/network code. Use **Battle Speed Changer** in combat.
+**Global Speed Changer:** Under the **Adventure** tab, enable **Global Speed Changer** and set **Speed**. It drives walking speed (local player reference speed), world simulation/animations, and the interface: `Time.timeScale` speeds `Time.deltaTime`-driven UI animations, and a separate `UIManager.Tick` hook speeds HSR's tick-driven UI (menu controllers, UI state machines, UI3D) with a capped delta. It no longer pauses for dialogues, menus, UI/fullscreen/pause locks, or when the window loses focus. Combat is still left to **Battle Speed Changer** so the two do not stack. The ImGui overlay itself and real-time-only interface timers (for example input caret/long-press, unscaled-time paths) stay at normal speed. Very high speeds may make UI animations outrun voice/audio; 5–10× is recommended for UI use.
+
+**Auto Puzzle:** Under the **Adventure** tab, enable **Auto Puzzle**. It forces completion of supported overworld puzzles: Cable (wire/connection boards), Optical Illusion, Rubik Cube, Rotate Pillar, Insertion and Jigsaw. While enabled it also suppresses gameplay locks used during puzzle animations so completion can proceed. Some puzzles may still require you to make the first move or start the interaction yourself. Behaviour is client-side and may be rejected or behave differently where the server validates puzzle state.
 
 **Version & Updates:** Under the **Misc** tab, check whether the built SDK matches the installed game version. The panel includes buttons to copy the update command and SDK commit.
 
 # Diagnostics
 
-- Adventure features require the game to be in **Adventure** mode. Noclip and Global Speed also pause while full-screen/UI locks or dialogues are active.
-- Global Speed applies during exploration/overworld phases; use **Battle Speed Changer** for combat. Walk speed is driven by the game's simulation speed; `Time.timeScale` covers Unity-scaled visuals and interface animation. Real-time HUD/overlay elements are intentionally not accelerated.
+- Adventure features require the game to be in **Adventure** mode. Noclip also pauses while full-screen/UI locks or dialogues are active. Global Speed intentionally keeps running through dialogues, menus and UI/fullscreen/pause locks.
+- Global Speed applies outside combat; use **Battle Speed Changer** for combat. Walking is driven by the local player's reference speed, world simulation by the game's simulation speed hook, and interface speed by `Time.timeScale` plus the `UIManager.Tick` hook.
 - The DLL waits for the engine to finish initializing before installing game hooks. Hook setup retries once per second if a target is not ready.
-- The menu now defaults to 1.5× scale. Older `config.cfg` files are migrated automatically; new options use their defaults until you save the config again.
-- Diagnostics are written to `%TEMP%\Pipsi-HSR.log` (for example `C:\Users\<name>\AppData\Local\Temp\Pipsi-HSR.log`). The log records hook installation results, Auto Loot targets, Auto Dialogue/skip-confirm activity, and Teleport to Marked Quest status changes. Attach it when reporting a remaining issue.
+- The menu defaults to 1.0× scale with a larger base window. When this build first loads an older `config.cfg` (different layout/version), it discards the stale menu/toggle state and recreates the config with defaults.
+- Diagnostics are written to `%TEMP%\Pipsi-HSR.log` (for example `C:\Users\<name>\AppData\Local\Temp\Pipsi-HSR.log`). The log records hook installation results, Auto Loot targets, Auto Puzzle hook installation, Auto Dialogue/skip-confirm activity, and Teleport to Marked Quest status changes. Attach it when reporting a remaining issue.

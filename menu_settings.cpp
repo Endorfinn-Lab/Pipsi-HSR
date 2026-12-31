@@ -11,6 +11,12 @@ namespace MenuSettings
 		ImGui::Text("Menu Key:");
 		ImGui::SameLine();
 		ImGui::SmallHotkey("##MenuHotkey", &Options.MenuKey);
+		ImGui::SameLine();
+
+		if (ImGui::SmallButton("Reset"))
+		{
+			Options.MenuKey = VK_INSERT;
+		}
 
 		if (Options.MenuKey == VK_LBUTTON)
 		{
@@ -23,7 +29,7 @@ namespace MenuSettings
 		{
 			ImGui::Indent();
 
-			ImGui::SliderFloat("Value", &Options.MenuCustomScaleValue, 0.5f, 4.0f, "%.2f");
+			ImGui::SliderFloat("Value", &Options.MenuCustomScaleValue, 0.75f, 3.0f, "%.2f");
 
 			ImGui::Unindent();
 		}
@@ -33,7 +39,7 @@ namespace MenuSettings
 
 	void BeforeFrame()
 	{
-		float Scale = Options.MenuCustomScale ? Options.MenuCustomScaleValue : 1.5f;
+		float Scale = Options.MenuCustomScale ? Options.MenuCustomScaleValue : 1.0f;
 
 		ImGuiStyle& Style = ImGui::GetStyle();
 

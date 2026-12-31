@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <commdlg.h>
+#include <shellapi.h>
 
 #include <cstdio>
 #include <string>
@@ -275,6 +276,76 @@ static std::wstring QuoteArgument(const std::wstring& Argument)
 static void PrintUsage()
 {
 	wprintf(L"Usage: launcher.exe [--game <StarRail.exe>] [--dll <Pipsi-HSR.dll>] [--dry-run] [game arguments]\n");
+	wprintf(L"The launcher requests administrator rights automatically when starting the game.\n");
+}
+
+static bool IsRunningAsAdmin()
+{
+	BOOL IsMember = FALSE;
+	SID_IDENTIFIER_AUTHORITY NtAuthority = SECURITY_NT_AUTHORITY;
+	PSID AdministratorsGroup = NULL;
+
+	if (!AllocateAndInitializeSid(&NtAuthority, 2, SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ADMINS,
+		0, 0, 0, 0, 0, 0, &AdministratorsGroup))
+	{
+		return false;
+	}
+
+	if (!CheckTokenMembership(NULL, AdministratorsGroup, &IsMember))
+	{
+		IsMember = FALSE;
+	}
+
+	FreeSid(AdministratorsGroup);
+	return IsMember != FALSE;
+}
+
+static bool RelaunchAsAdministrator(int ArgumentCount, wchar_t** Arguments)
+{
+	wchar_t ExePath[MAX_PATH * 4] = {};
+	DWORD ExeLength = GetModuleFileNameW(NULL, ExePath, (DWORD)_countof(ExePath));
+
+	if (ExeLength == 0 || ExeLength >= _countof(ExePath))
+	{
+		wprintf(L"[-] Could not determine the launcher path for elevation.\n");
+		return false;
+	}
+
+	std::wstring Parameters;
+
+	for (int i = 1; i < ArgumentCount; ++i)
+	{
+		if (!Parameters.empty())
+		{
+			Parameters += L" ";
+		}
+
+		Parameters += QuoteArgument(Arguments[i]);
+	}
+
+	SHELLEXECUTEINFOW ExecuteInfo = {};
+	std::wstring WorkingDirectory = ExecutableDirectory();
+	ExecuteInfo.cbSize = sizeof(ExecuteInfo);
+	ExecuteInfo.fMask = SEE_MASK_NOCLOSEPROCESS;
+	ExecuteInfo.lpVerb = L"runas";
+	ExecuteInfo.lpFile = ExePath;
+	ExecuteInfo.lpParameters = Parameters.empty() ? NULL : Parameters.c_str();
+	ExecuteInfo.lpDirectory = WorkingDirectory.empty() ? NULL : WorkingDirectory.c_str();
+	ExecuteInfo.nShow = SW_SHOWNORMAL;
+
+	if (!ShellExecuteExW(&ExecuteInfo))
+	{
+		PrintLastError(L"ShellExecuteExW (runas)", GetLastError());
+		wprintf(L"[-] Administrator rights are required. Approve the UAC prompt or run launcher.exe as administrator.\n");
+		return false;
+	}
+
+	if (ExecuteInfo.hProcess)
+	{
+		CloseHandle(ExecuteInfo.hProcess);
+	}
+
+	return true;
 }
 
 int wmain(int ArgumentCount, wchar_t** Arguments)
@@ -316,6 +387,21 @@ int wmain(int ArgumentCount, wchar_t** Arguments)
 		}
 
 		GameArguments.push_back(Argument);
+	}
+
+	// Elevate before touching the game process. --dry-run stays non-elevated so
+	// the launcher can be inspected without a UAC prompt; every real launch
+	// requests administrator rights and then continues in the elevated child.
+	if (!DryRun && !IsRunningAsAdmin())
+	{
+		wprintf(L"[*] Requesting administrator rights (UAC)...\n");
+
+		if (!RelaunchAsAdministrator(ArgumentCount, Arguments))
+		{
+			return 1;
+		}
+
+		return 0;
 	}
 
 	if (!DryRun && IsStarRailRunning())

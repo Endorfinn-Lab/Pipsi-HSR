@@ -147,7 +147,7 @@ namespace DialogueTools
 
 	static bool IsSkipConfirmRemovalActive()
 	{
-		return Options.RemoveSkipDialogueConfirm && Input::GetKeyStateValue(Options.RemoveSkipDialogueConfirmKey, Options.RemoveSkipDialogueConfirmKeyHeld);
+		return Options.RemoveSkipDialogueConfirm != FALSE;
 	}
 
 	static System::Boolean ShowPerformanceSkipDialogDetour(RPG::GameCore::ELevelPerformanceType Type, System::UInt32 PerformanceID, System::Action_1<System::Boolean>* Dispatch)
@@ -202,8 +202,6 @@ namespace DialogueTools
 		ImGui::BeginGroupPanel("Remove Skip Confirmation");
 
 		ImGui::Checkbox("Enable", &Options.RemoveSkipDialogueConfirm);
-		ImGui::SameLine();
-		ImGui::Hotkey("##RemoveSkipDialogueConfirmHotkey", &Options.RemoveSkipDialogueConfirmKey, &Options.RemoveSkipDialogueConfirmKeyHeld);
 		ImGui::SameLine();
 		ImGui::TextDisabled("(?)");
 

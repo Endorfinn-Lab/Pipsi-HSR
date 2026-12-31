@@ -21,8 +21,6 @@ namespace DumbEnemies
 		ImGui::BeginGroupPanel("Dumb Enemies");
 
 		ImGui::Checkbox("Enable", &Options.DumbEnemies);
-		ImGui::SameLine();
-		ImGui::Hotkey("##DumbEnemiesHotkey", &Options.DumbEnemiesKey, &Options.DumbEnemiesKeyHeld);
 
 		ImGui::EndGroupPanel();
 	}

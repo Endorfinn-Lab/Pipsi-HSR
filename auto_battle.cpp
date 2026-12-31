@@ -28,7 +28,7 @@ namespace AutoBattle
 
 	static bool IsActive()
 	{
-		return Options.UnlockAutoBattle && Input::GetKeyStateValue(Options.UnlockAutoBattleKey, Options.UnlockAutoBattleKeyHeld);
+		return Options.UnlockAutoBattle != FALSE;
 	}
 
 	static bool IsBattlePhase(RPG::Client::GamePhaseType Phase)
@@ -83,15 +83,6 @@ namespace AutoBattle
 		ImGui::BeginGroupPanel("Unlock Auto Battle");
 
 		ImGui::Checkbox("Enable", &Options.UnlockAutoBattle);
-		ImGui::SameLine();
-		ImGui::Hotkey("##UnlockAutoBattleHotkey", &Options.UnlockAutoBattleKey, &Options.UnlockAutoBattleKeyHeld);
-		ImGui::SameLine();
-		ImGui::TextDisabled("(?)");
-
-		if (ImGui::IsItemHovered())
-		{
-			ImGui::SetTooltip("Removes the stage auto-battle restriction and turns auto-battle on at the start of each battle.");
-		}
 
 		ImGui::EndGroupPanel();
 	}

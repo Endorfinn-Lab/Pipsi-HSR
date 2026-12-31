@@ -5,6 +5,7 @@
 namespace Config
 {
 	static bool ConfigLoaded = false;
+	static constexpr unsigned int CurrentConfigVersion = 2;
 
 	static void SaveConfig()
 	{
@@ -39,21 +40,22 @@ namespace Config
 
 			if (ReadFile(hFile, &Options, ReadSize, &BytesRead, NULL) && BytesRead > 0)
 			{
-				if (ReadSize < sizeof(Options))
+				// Compare against the real file size: ReadSize is clamped to
+				// sizeof(Options), so an older, larger config could otherwise
+				// look like a current one after a prefix read.
+				const bool SizeMatches = FileSize.QuadPart == (LONGLONG)sizeof(Options);
+				const bool VersionMatches = SizeMatches && Options.ConfigVersion == CurrentConfigVersion;
+
+				if (!SizeMatches || !VersionMatches)
 				{
-					// Config from an older build: keep its known prefix and use new
-					// default values for appended options. The previous config did
-					// not enable custom scaling, so migrate to the larger default.
-					Options.MenuCustomScale = TRUE;
-					Options.MenuCustomScaleValue = 1.5f;
-
-					if (Options.NoclipKey == 0)
-					{
-						Options.NoclipKey = VK_F8;
-						Options.NoclipKeyHeld = FALSE;
-					}
-
-					PipsiLog("Config loaded (legacy %lu bytes); new defaults applied.", BytesRead);
+					// The menu/toggle layout changed. Discard stale persisted
+					// state so the new defaults (x1 menu, no hotkeys, checkbox
+					// toggles for the simplified features) start clean.
+					Options = OPTIONS{};
+					CloseHandle(hFile);
+					SaveConfig();
+					PipsiLog("Config reset to defaults (legacy %lu bytes, version mismatch).", BytesRead);
+					return;
 				}
 				else
 				{
@@ -94,7 +96,8 @@ namespace Config
 
 		if (ImGui::Button("Reset"))
 		{
-			Options = {};
+			Options = OPTIONS{};
+			SaveConfig();
 		}
 
 		ImGui::EndGroupPanel();
@@ -104,7 +107,7 @@ namespace Config
 	{
 		if (Input::IsKeyHeld(VK_HOME))
 		{
-			Options = {};
+			Options = OPTIONS{};
 		}
 	}
 

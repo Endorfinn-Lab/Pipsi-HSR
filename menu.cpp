@@ -73,9 +73,9 @@ namespace Menu
 		{
 			if (Input::IsKeyToggled(Options.MenuKey))
 			{
-				float Scale = Options.MenuCustomScale ? Options.MenuCustomScaleValue : 1.5f;
-				float Width = 820.0f * Scale;
-				float Height = 540.0f * Scale;
+				float Scale = Options.MenuCustomScale ? Options.MenuCustomScaleValue : 1.0f;
+				float Width = 1180.0f * Scale;
+				float Height = 740.0f * Scale;
 				ImVec2 Display = ImGui::GetIO().DisplaySize;
 
 				if (Width > Display.x * 0.96f) Width = Display.x * 0.96f;
@@ -83,7 +83,7 @@ namespace Menu
 
 				ImGui::SetNextWindowSize(ImVec2(Width, Height), ImGuiCond_FirstUseEver);
 
-				if (ImGui::Begin("Pipsi-HSR | Credit: Endorfinn-Lab | " __DATE__))
+				if (ImGui::Begin("Pipsi-HSR | " __DATE__))
 				{
 					if (ImGui::BeginListBox("##MenuTabs", ImVec2(ImGui::GetWindowWidth() / 5.0f, -FLT_MIN)))
 					{
@@ -123,8 +123,6 @@ namespace Menu
 					}
 
 					ImGui::EndChild();
-					ImGui::Separator();
-					ImGui::TextDisabled("Credit: Endorfinn-Lab");
 				}
 
 				ImGui::End();

@@ -4,6 +4,7 @@
 
 /* Adventure */
 #include "auto_loot.h"
+#include "auto_puzzle.h"
 #include "dialogue_tools.h"
 #include "dumb_enemies.h"
 #include "infinite_technique.h"
@@ -79,6 +80,7 @@ namespace Cheat
 		// Present callback belongs to the render thread, where mutating Unity
 		// transforms, cameras and Time values is unsafe.
 		AutoLoot::Update();
+		AutoPuzzle::Update();
 		DialogueTools::Update();
 		MarkedQuest::Update();
 		InfiniteTechnique::Update();
@@ -96,6 +98,7 @@ namespace Cheat
 
 		/* Adventure */
 		Ready &= AutoLoot::Setup() != FALSE;
+		Ready &= AutoPuzzle::Setup() != FALSE;
 		Ready &= DialogueTools::Setup() != FALSE;
 		Ready &= DumbEnemies::Setup() != FALSE;
 		Ready &= InfiniteTechnique::Setup() != FALSE;
@@ -232,6 +235,7 @@ namespace Cheat
 	void MenuAdventure()
 	{
 		AutoLoot::Menu();
+		AutoPuzzle::Menu();
 		DialogueTools::Menu();
 		MarkedQuest::Menu();
 		InfiniteTechnique::Menu();
@@ -265,12 +269,18 @@ namespace Cheat
 		FpsUnlocker::Menu();
 		MenuSettings::Menu();
 		VersionInfo::Menu();
+
+		ImGui::BeginGroupPanel("Credits");
+		ImGui::Text("Pipsi-HSR");
+		ImGui::TextDisabled("Credit: Endorfinn-Lab");
+		ImGui::EndGroupPanel();
 	}
 
 	void BeforeFrame()
 	{
 		/* Adventure */
 		AutoLoot::BeforeFrame();
+		AutoPuzzle::BeforeFrame();
 		DialogueTools::BeforeFrame();
 		DumbEnemies::BeforeFrame();
 		InfiniteTechnique::BeforeFrame();
@@ -309,6 +319,7 @@ namespace Cheat
 
 		/* Adventure */
 		DialogueTools::OnFrame();
+		AutoPuzzle::OnFrame();
 		DumbEnemies::OnFrame();
 		InfiniteTechnique::OnFrame();
 		MarkedQuest::OnFrame();
