@@ -15,8 +15,8 @@
 #include "unitysdk/RPG/GameCore/AdventureStatic.h"
 #include "unitysdk/RPG/GameCore/BattleInstance.h"
 #include "unitysdk/RPG/GameCore/EntityManager.h"
+#include "unitysdk/RPG/GameCore/GameComponentBase.h"
 #include "unitysdk/RPG/GameCore/GameEntity.h"
-#include "unitysdk/RPG/GameCore/GameEntity_GameComponentList.h"
 #include "unitysdk/RPG/GameCore/GameWorld.h"
 #include "unitysdk/RPG/GameCore/NPCComponent.h"
 #include "unitysdk/RPG/GameCore/StatisticsComponent.h"
@@ -35,23 +35,56 @@ System::String* CreateSystemString(LPCWSTR String, int Length);
 
 #define SYSTEM_STRING(String) CreateSystemString(String, sizeof(String) - sizeof(*String))
 
+inline UnityEngine::Vector3 operator+(const UnityEngine::Vector3& A, const UnityEngine::Vector3& B)
+{
+	return { A.x + B.x, A.y + B.y, A.z + B.z };
+}
+
+inline UnityEngine::Vector3 operator-(const UnityEngine::Vector3& A, const UnityEngine::Vector3& B)
+{
+	return { A.x - B.x, A.y - B.y, A.z - B.z };
+}
+
+inline UnityEngine::Vector3 operator*(const UnityEngine::Vector3& A, float B)
+{
+	return { A.x * B, A.y * B, A.z * B };
+}
+
+inline UnityEngine::Vector3& operator+=(UnityEngine::Vector3& A, const UnityEngine::Vector3& B)
+{
+	A.x += B.x;
+	A.y += B.y;
+	A.z += B.z;
+	return A;
+}
+
+inline UnityEngine::Vector3& operator-=(UnityEngine::Vector3& A, const UnityEngine::Vector3& B)
+{
+	A.x -= B.x;
+	A.y -= B.y;
+	A.z -= B.z;
+	return A;
+}
+
 template <typename T>
 T* GetComponent(RPG::GameCore::GameEntity* GameEntity, DWORD TypeDefinitionIndex)
 {
-	Il2CppClass* ComponentClass = Il2CppClass::FromTypeDefinitionIndex(TypeDefinitionIndex);
-
-	RPG::GameCore::GameEntity_GameComponentList* ComponentList = GameEntity->_ComponentList;
-
-	if (ComponentList)
+	if (!GameEntity)
 	{
-		for (int i = 0; i < ComponentList->_size; ++i)
-		{
-			RPG::GameCore::GameComponentBase* Component = ComponentList->_items->vector[i];
+		return NULL;
+	}
 
-			if (Component && Component->klass == ComponentClass)
-			{
-				return (T*)Component;
-			}
+	Il2CppClass* ComponentClass = Il2CppClass::FromTypeDefinitionIndex(TypeDefinitionIndex);
+	int ComponentCount = GameEntity->GetComponentCount();
+
+	for (int i = 0; i < ComponentCount; ++i)
+	{
+		RPG::GameCore::GameComponentBase* Component = GameEntity->GetComponentAtIndex(i);
+		Il2CppObject* ComponentObject = reinterpret_cast<Il2CppObject*>(Component);
+
+		if (ComponentObject && ComponentObject->klass == ComponentClass)
+		{
+			return (T*)Component;
 		}
 	}
 

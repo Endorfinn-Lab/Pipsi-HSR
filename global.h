@@ -57,6 +57,22 @@ struct OPTIONS
 	unsigned char BattleSpeedChangerKey = 0;
 	bool BattleSpeedChangerKeyHeld = FALSE;
 	float BattleSpeedChangerValue = 5.0f;
+
+	bool SkipCutscene = FALSE;
+	bool SkipCutsceneAuto = FALSE;
+
+	bool PhoneSkipChatDelay = FALSE;
+	bool PhoneAutoReply = FALSE;
+
+	bool AutoLoot = FALSE;
+	float AutoLootDelay = 1.0f;
+	bool AutoLootChests = TRUE;
+	bool AutoLootOtherCollectibles = FALSE;
+	float AutoLootRange = 30.0f;
+
+	bool AutoQuest = FALSE;
+	float AutoQuestDelay = 1.0f;
+	bool AutoQuestAutoTalk = TRUE;
 };
 
 extern OPTIONS Options;

@@ -86,7 +86,9 @@ namespace FreeCamera
 			RotationY = MaxVerticalAngle;
 		}
 
-		*value = UnityEngine::Quaternion::Euler(RotationY, RotationX, 0.0f);
+			using EulerFunction = UnityEngine::Quaternion(*)(float, float, float);
+			EulerFunction Euler = (EulerFunction)((PBYTE)hIl2Cpp + UNITYENGINE_QUATERNION_EULER_OFFSET);
+			*value = Euler(RotationY, RotationX, 0.0f);
 	}
 
 	static HOOK set_position_InjectedHook = {};

@@ -2,7 +2,9 @@
 
 #include "hook.h"
 
-#include "detours/detours.h"
+#include "MinHook.h"
+
+static bool MinHookInitialized = false;
 
 static PVOID ResolveJumpTarget(PVOID pStartAddress)
 {
@@ -60,24 +62,43 @@ BOOL IsHookActive(const HOOK* pHook)
 	return pHook->ppTrampoline ? TRUE : FALSE;
 }
 
-BOOL CreateHook(HOOK* pHook, PVOID pAddress, PVOID pDetour, BOOL bUseResolveJumpTarget)
+BOOL CreateHookRaw(HOOK* pHook, PVOID pAddress, PVOID pDetour, BOOL bUseResolveJumpTarget)
 {
-	if (!pAddress || !pDetour)
+	if (!pHook || !pAddress || !pDetour)
+	{
+		return FALSE;
+	}
+
+	if (!MinHookInitialized)
+	{
+		MH_STATUS Status = MH_Initialize();
+
+		if (Status != MH_OK && Status != MH_ERROR_ALREADY_INITIALIZED)
+		{
+			return FALSE;
+		}
+
+		MinHookInitialized = true;
+	}
+
+	PVOID Target = bUseResolveJumpTarget ? ResolveJumpTarget(pAddress) : pAddress;
+	PVOID Trampoline = NULL;
+
+	if (MH_CreateHook(Target, pDetour, &Trampoline) != MH_OK)
 	{
 		return FALSE;
 	}
 
 	pHook->ppTrampoline = new PVOID;
-	*pHook->ppTrampoline = bUseResolveJumpTarget ? ResolveJumpTarget(pAddress) : pAddress;
+	*pHook->ppTrampoline = Trampoline;
+	pHook->pTarget = Target;
 
-	DetourTransactionBegin();
-	DetourUpdateThread(GetCurrentThread());
-	DetourAttach(pHook->ppTrampoline, pDetour);
-
-	if (DetourTransactionCommit() != NO_ERROR)
+	if (MH_EnableHook(Target) != MH_OK)
 	{
 		delete pHook->ppTrampoline;
 		pHook->ppTrampoline = NULL;
+		pHook->pTarget = NULL;
+		MH_RemoveHook(Target);
 
 		return FALSE;
 	}
@@ -87,17 +108,24 @@ BOOL CreateHook(HOOK* pHook, PVOID pAddress, PVOID pDetour, BOOL bUseResolveJump
 
 BOOL RemoveHook(HOOK* pHook, PVOID pDetour)
 {
-	DetourTransactionBegin();
-	DetourUpdateThread(GetCurrentThread());
-	DetourDetach(pHook->ppTrampoline, pDetour);
+	if (!pHook || !pHook->ppTrampoline || !pHook->pTarget)
+	{
+		return FALSE;
+	}
 
-	if (DetourTransactionCommit() != NO_ERROR)
+	if (MH_DisableHook(pHook->pTarget) != MH_OK)
+	{
+		return FALSE;
+	}
+
+	if (MH_RemoveHook(pHook->pTarget) != MH_OK)
 	{
 		return FALSE;
 	}
 
 	delete pHook->ppTrampoline;
 	pHook->ppTrampoline = NULL;
+	pHook->pTarget = NULL;
 
 	return TRUE;
 }

@@ -1,0 +1,237 @@
+[CmdletBinding()]
+param(
+    [string]$ClangPath = "",
+    [string]$OutputDir = "",
+    [string]$BuildDir = ""
+)
+
+$ErrorActionPreference = "Continue"
+$ProjectRoot = Split-Path -Parent $PSScriptRoot
+
+if (-not $OutputDir) {
+    $OutputDir = Join-Path $ProjectRoot "dist"
+}
+
+if (-not $BuildDir) {
+    $BuildDir = Join-Path $ProjectRoot "bld\mingw"
+}
+
+function Find-Clang {
+    if ($ClangPath) {
+        if (Test-Path -LiteralPath $ClangPath -PathType Container) {
+            $Candidate = Join-Path $ClangPath "clang++.exe"
+            if (Test-Path -LiteralPath $Candidate) {
+                return $Candidate
+            }
+        } elseif (Test-Path -LiteralPath $ClangPath) {
+            return $ClangPath
+        }
+
+        throw "The specified ClangPath does not contain clang++.exe."
+    }
+
+    $Command = Get-Command clang++ -ErrorAction SilentlyContinue
+    if ($Command) {
+        return $Command.Source
+    }
+
+    $Packages = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages"
+    if (Test-Path -LiteralPath $Packages) {
+        foreach ($Package in (Get-ChildItem -LiteralPath $Packages -Directory -Filter "MartinStorsjo.LLVM-MinGW.UCRT_*" -ErrorAction SilentlyContinue)) {
+            $Candidate = Get-ChildItem -LiteralPath $Package.FullName -Recurse -Filter "clang++.exe" -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+
+            if ($Candidate) {
+                return $Candidate.FullName
+            }
+        }
+    }
+
+    throw "clang++ was not found. Install it with: winget install --id MartinStorsjo.LLVM-MinGW.UCRT --scope user"
+}
+
+function Prepare-SdkView([string]$Destination) {
+    $SdkRoot = Join-Path $ProjectRoot "include\global\unitysdk"
+    $ProjectFiles = Get-ChildItem -LiteralPath $ProjectRoot -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -eq ".cpp" -or $_.Extension -eq ".h" }
+    $Roots = New-Object System.Collections.Generic.HashSet[string]
+
+    foreach ($File in $ProjectFiles) {
+        $Text = [System.IO.File]::ReadAllText($File.FullName)
+
+        foreach ($Match in [regex]::Matches($Text, '#include\s+"unitysdk/([^"]+)"')) {
+            [void]$Roots.Add($Match.Groups[1].Value)
+        }
+    }
+
+    if (Test-Path -LiteralPath $Destination) {
+        Remove-Item -LiteralPath $Destination -Recurse -Force
+    }
+
+    New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+    $Queue = New-Object System.Collections.Generic.Queue[string]
+    $Seen = New-Object System.Collections.Generic.HashSet[string]
+
+    foreach ($Root in $Roots) {
+        $Queue.Enqueue($Root)
+    }
+
+    while ($Queue.Count -gt 0) {
+        $Relative = $Queue.Dequeue()
+
+        if (-not $Seen.Add($Relative)) {
+            continue
+        }
+
+        $Source = Join-Path $SdkRoot ($Relative -replace "/", "\")
+
+        if (-not (Test-Path -LiteralPath $Source)) {
+            throw "SDK header not found: $Relative. Run tools\Update-SDK.ps1 first."
+        }
+
+        $Text = [System.IO.File]::ReadAllText($Source)
+        $Text = $Text.Replace("alignas(4)", "")
+        $Target = Join-Path $Destination ($Relative -replace "/", "\")
+        $TargetDirectory = Split-Path -Parent $Target
+
+        if (-not (Test-Path -LiteralPath $TargetDirectory)) {
+            New-Item -ItemType Directory -Path $TargetDirectory -Force | Out-Null
+        }
+
+        [System.IO.File]::WriteAllText($Target, $Text, (New-Object System.Text.UTF8Encoding($false)))
+
+        foreach ($Match in [regex]::Matches($Text, '#include\s+"unitysdk/([^"]+)"')) {
+            $Include = $Match.Groups[1].Value
+
+            if (-not $Seen.Contains($Include)) {
+                $Queue.Enqueue($Include)
+            }
+        }
+    }
+
+    Write-Host "Prepared MinGW SDK view: $($Seen.Count) headers."
+}
+
+$Clang = Find-Clang
+$ProjectDir = $ProjectRoot
+$MinHookDir = Join-Path $ProjectDir "vendor\minhook"
+$MinHookInclude = Join-Path $MinHookDir "include"
+
+Write-Host "Compiler: $Clang"
+New-Item -ItemType Directory -Path $BuildDir -Force | Out-Null
+New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
+
+$SdkView = Join-Path $BuildDir "sdk"
+Prepare-SdkView (Join-Path $SdkView "unitysdk")
+
+$DllSources = Get-ChildItem -LiteralPath $ProjectDir -Filter "*.cpp" |
+    Where-Object { $_.Name -ne "launcher.cpp" } |
+    ForEach-Object { $_.FullName }
+
+$MinHookSources = @(
+    (Join-Path $MinHookDir "src\buffer.c"),
+    (Join-Path $MinHookDir "src\hook.c"),
+    (Join-Path $MinHookDir "src\trampoline.c"),
+    (Join-Path $MinHookDir "src\hde\hde64.c")
+)
+
+$CommonFlags = @(
+    "-std=c++20",
+    "-O2",
+    "-DNDEBUG",
+    "-DWIN32",
+    "-D_WIN32_WINNT=0x0A00",
+    "-DUNICODE",
+    "-D_UNICODE",
+    "-fms-extensions",
+    "-Wno-unknown-pragmas",
+    "-Wno-deprecated",
+    "-Wno-deprecated-declarations",
+    "-Wno-extra-qualification",
+    "-Wno-implicitly-unsigned-literal",
+    "-static",
+    "-static-libgcc",
+    "-static-libstdc++"
+)
+
+$DllOutput = Join-Path $OutputDir "Pipsi-HSR.dll"
+$DllArguments = @(
+    $CommonFlags
+    "-I$SdkView"
+    "-I$ProjectDir"
+    "-I$MinHookInclude"
+    "-shared"
+    "-o"
+    $DllOutput
+    $DllSources
+    $MinHookSources
+    "-ld3d11"
+    "-ldxgi"
+    "-ld3dcompiler"
+    "-luser32"
+    "-lgdi32"
+    "-lshell32"
+    "-lole32"
+    "-ladvapi32"
+    "-lpsapi"
+    "-lntdll"
+    "-lwinmm"
+    "-limm32"
+    "-ldwmapi"
+    "-luxtheme"
+)
+
+Write-Host "Building Pipsi-HSR.dll..."
+& $Clang @DllArguments
+
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $DllOutput)) {
+    throw "DLL build failed."
+}
+
+$LauncherSource = Join-Path $ProjectDir "launcher.cpp"
+$LauncherOutput = Join-Path $OutputDir "launcher.exe"
+$LauncherArguments = @(
+    $CommonFlags
+    "-municode"
+    "-o"
+    $LauncherOutput
+    $LauncherSource
+    "-ladvapi32"
+    "-lcomdlg32"
+    "-luser32"
+    "-lshell32"
+)
+
+Write-Host "Building launcher.exe..."
+& $Clang @LauncherArguments
+
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $LauncherOutput)) {
+    throw "Launcher build failed."
+}
+
+$Version = "unknown"
+$VersionHeader = Join-Path $ProjectDir "sdk_version.h"
+
+if (Test-Path -LiteralPath $VersionHeader) {
+    $VersionText = Get-Content -LiteralPath $VersionHeader -Raw
+    if ($VersionText -match 'PIPSI_SDK_VERSION\s+"([^"]+)"') {
+        $Version = $Matches[1]
+    }
+}
+
+@(
+    "Pipsi-HSR"
+    "SDK version: $Version"
+    ""
+    "Run launcher.exe to start Honkai: Star Rail and inject Pipsi-HSR.dll."
+    "Keep launcher.exe and Pipsi-HSR.dll in the same folder."
+    "Close StarRail.exe before running the launcher."
+    "Press INSERT in game to open the cheat menu."
+) | Set-Content -LiteralPath (Join-Path $OutputDir "README.txt") -Encoding Ascii
+
+Write-Host ""
+Write-Host "Build complete:"
+Get-Item -LiteralPath $DllOutput, $LauncherOutput | ForEach-Object {
+    $Hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+    Write-Host ("  {0} ({1:N0} bytes) SHA256 {2}" -f $_.FullName, $_.Length, $Hash)
+}

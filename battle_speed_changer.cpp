@@ -4,7 +4,6 @@
 
 namespace BattleSpeedChanger
 {
-	static PVOID LastShit = NULL;
 	static float LastSpeedUpRatio = 1.0f;
 	static int LastTotalSkillPerformTime = 0;
 	static int LastRealTimeCounter = 0;
@@ -91,15 +90,6 @@ namespace BattleSpeedChanger
 										LastTotalSkillPerformTime = (int)(StatisticsComponent->_totalSkillPerformTime / LastSpeedUpRatio);
 										LastRealTimeCounter = (int)TurnBasedGameMode->get_RealTimeCounter();
 
-										if (GameWorld->get_IsPause())
-										{
-											LastShit = _this; // just not null
-										}
-										else
-										{
-											LastShit = _this->Field_2_4;
-										}
-
 										if (LastTotalSkillPerformTime > LastRealTimeCounter)
 										{
 											return;
@@ -120,7 +110,6 @@ namespace BattleSpeedChanger
 
 	static System::Void DisposeDetour(Class_2_C53551EA56D92DA8* _this)
 	{
-		LastShit = NULL;
 		LastTotalSkillPerformTime = 0;
 		LastRealTimeCounter = 0;
 
