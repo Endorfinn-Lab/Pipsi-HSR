@@ -78,7 +78,7 @@ namespace BattleSpeedChanger
 
 								if (LevelEntity)
 								{
-									RPG::GameCore::StatisticsComponent* StatisticsComponent = GetComponent<RPG::GameCore::StatisticsComponent>(LevelEntity, RPG::GameCore::StatisticsComponent_TypeDefinitionIndex);
+			RPG::GameCore::StatisticsComponent* StatisticsComponent = GetComponent<RPG::GameCore::StatisticsComponent>(LevelEntity, RPG::GameCore::StatisticsComponent_TypeDefinitionIndex, "RPG.GameCore", "StatisticsComponent");
 
 									if (StatisticsComponent)
 									{

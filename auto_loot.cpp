@@ -3,8 +3,14 @@
 #include "auto_loot.h"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
+#include "unitysdk/RPG/Client/DialogueManager.h"
+#include "unitysdk/RPG/Client/GlobalVars.h"
+#include "unitysdk/RPG/Client/LockSource.h"
+#include "unitysdk/RPG/Client/ModuleManager.h"
+#include "unitysdk/RPG/Client/TalkModule.h"
 #include "unitysdk/RPG/GameCore/AdventureStatic.h"
 #include "unitysdk/RPG/GameCore/ColliderTriggerComponent.h"
 #include "unitysdk/RPG/GameCore/EntityManager.h"
@@ -16,6 +22,7 @@
 #include "unitysdk/RPG/GameCore/PropType.h"
 #include "unitysdk/System/Collections/Generic/List_1.h"
 #include "unitysdk/UnityEngine/GameObject.h"
+#include "unitysdk/UnityEngine/Quaternion.h"
 #include "unitysdk/UnityEngine/Transform.h"
 #include "unitysdk/UnityEngine/Vector3.h"
 
@@ -23,13 +30,23 @@ namespace AutoLoot
 {
 	static bool RunStarted = false;
 	static bool PendingInteract = false;
+	static bool PendingCloseUi = false;
 	static bool MovedFromOrigin = false;
-	static bool HasSavedPosition = false;
+	static bool HasSavedTransform = false;
+	static bool LoggedSweepStart = false;
+	static bool LoggedEmptySweep = false;
 	static DWORD NextActionTick = 0;
+	static int InteractSendFailures = 0;
+	static int RepositionAttempts = 0;
+	static int CloseUiAttempts = 0;
 	static System::UInt32 PendingChestID = 0;
-	static RPG::GameCore::GameEntity* PlayerEntity = NULL;
+	static bool PendingIsChest = false;
+	static UnityEngine::Vector3 PendingTargetPosition = {};
+	static UnityEngine::Vector3 PendingApproachPosition = {};
 	static UnityEngine::Vector3 SavedPosition = {};
+	static UnityEngine::Quaternion SavedRotation = {};
 	static std::vector<System::UInt32> AttemptedChestIDs;
+	static const char* LootStatus = "Idle";
 
 	static RPG::Client::GamePhaseType GetCurrentPhase()
 	{
@@ -41,6 +58,92 @@ namespace AutoLoot
 		}
 
 		return RPG::Client::GamePhaseType::Unknown;
+	}
+
+	static RPG::Client::ModuleManager* GetModuleManager()
+	{
+		RPG::Client::ModuleManager** ModuleManager = RPG::Client::GlobalVars::StaticGet_s_ModuleManager();
+
+		if (ModuleManager && *ModuleManager)
+		{
+			return *ModuleManager;
+		}
+
+		return NULL;
+	}
+
+	static RPG::Client::DialogueManager* GetDialogueManager()
+	{
+		RPG::Client::DialogueManager** DialogueManager = RPG::Client::GlobalVars::StaticGet_s_DialogueManager();
+
+		if (DialogueManager && *DialogueManager)
+		{
+			return *DialogueManager;
+		}
+
+		return NULL;
+	}
+
+	static RPG::Client::TalkModule* GetTalkModule()
+	{
+		RPG::Client::ModuleManager* ModuleManager = GetModuleManager();
+		return ModuleManager ? ModuleManager->TalkModule : NULL;
+	}
+
+	static bool IsDialogueOrPerformanceOpen()
+	{
+		RPG::Client::DialogueManager* DialogueManager = GetDialogueManager();
+
+		if (DialogueManager && (DialogueManager->get_IsInDialog() || DialogueManager->get_IsInPerformance()))
+		{
+			return true;
+		}
+
+		RPG::Client::TalkModule* TalkModule = GetTalkModule();
+		return TalkModule && TalkModule->get_IsWaitingChoice();
+	}
+
+	static bool IsPlayerControlLocked()
+	{
+		RPG::Client::ModuleManager* ModuleManager = GetModuleManager();
+
+		if (!ModuleManager || !ModuleManager->GamePlayLockModule)
+		{
+			return false;
+		}
+
+		RPG::Client::GamePlayLockModule* GamePlayLockModule = ModuleManager->GamePlayLockModule;
+
+		return GamePlayLockModule->IsLockBy(RPG::Client::LockSource::TaskLockPlayerControl) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::TaskLockAll) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::UI) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::UIWithoutSound) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::PauseGame) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::PropInteract) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::FullScreenLock) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::Teleport);
+	}
+
+	static bool IsInteractionWindowOpen()
+	{
+		RPG::Client::ModuleManager* ModuleManager = GetModuleManager();
+
+		if (!ModuleManager || !ModuleManager->GamePlayLockModule)
+		{
+			return false;
+		}
+
+		RPG::Client::GamePlayLockModule* GamePlayLockModule = ModuleManager->GamePlayLockModule;
+
+		return GamePlayLockModule->IsLockBy(RPG::Client::LockSource::UI) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::UIWithoutSound) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::PropInteract) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::FullScreenLock);
+	}
+
+	static bool CanPlayerAct()
+	{
+		return !IsDialogueOrPerformanceOpen() && !IsPlayerControlLocked();
 	}
 
 	static System::Collections::Generic::List_1<RPG::GameCore::GameEntity*>* GetEntityList()
@@ -60,6 +163,25 @@ namespace AutoLoot
 		}
 
 		return World->_EntityList;
+	}
+
+	static UnityEngine::Transform* GetLocalPlayerTransform()
+	{
+		RPG::GameCore::GameEntity* Player = RPG::GameCore::AdventureStatic::GetLocalPlayer();
+
+		if (!Player)
+		{
+			return NULL;
+		}
+
+		UnityEngine::GameObject* GameObject = Player->get_UnityGO();
+
+		if (!GameObject)
+		{
+			return NULL;
+		}
+
+		return GameObject->get_transform();
 	}
 
 	static bool GetEntityPosition(RPG::GameCore::GameEntity* Entity, UnityEngine::Vector3* Position)
@@ -87,29 +209,39 @@ namespace AutoLoot
 		return true;
 	}
 
-	static bool SetEntityPosition(RPG::GameCore::GameEntity* Entity, const UnityEngine::Vector3& Position)
+	static bool SavePlayerTransform()
 	{
-		if (!Entity)
-		{
-			return false;
-		}
-
-		UnityEngine::GameObject* GameObject = Entity->get_UnityGO();
-
-		if (!GameObject)
-		{
-			return false;
-		}
-
-		UnityEngine::Transform* Transform = GameObject->get_transform();
+		UnityEngine::Transform* Transform = GetLocalPlayerTransform();
 
 		if (!Transform)
 		{
 			return false;
 		}
 
-		UnityEngine::Vector3 Value = Position;
-		Transform->set_position(Value);
+		SavedPosition = Transform->get_position();
+		SavedRotation = Transform->get_rotation();
+		HasSavedTransform = true;
+		return true;
+	}
+
+	static bool RestorePlayerTransform()
+	{
+		if (!HasSavedTransform)
+		{
+			return false;
+		}
+
+		UnityEngine::Transform* Transform = GetLocalPlayerTransform();
+
+		if (!Transform)
+		{
+			return false;
+		}
+
+		UnityEngine::Vector3 Position = SavedPosition;
+		UnityEngine::Quaternion Rotation = SavedRotation;
+		Transform->set_position(Position);
+		Transform->set_rotation(Rotation);
 		return true;
 	}
 
@@ -127,24 +259,24 @@ namespace AutoLoot
 		return ProcessID == GetCurrentProcessId();
 	}
 
-	static void SendInteractKey()
+	static bool SendKey(WORD VirtualKey)
 	{
 		if (!IsGameForeground())
 		{
-			return;
+			return false;
 		}
 
 		INPUT Inputs[2] = {};
 
 		Inputs[0].type = INPUT_KEYBOARD;
-		Inputs[0].ki.wVk = 'F';
-		Inputs[0].ki.wScan = (WORD)MapVirtualKeyW('F', MAPVK_VK_TO_VSC);
+		Inputs[0].ki.wVk = VirtualKey;
+		Inputs[0].ki.wScan = (WORD)MapVirtualKeyW(VirtualKey, MAPVK_VK_TO_VSC);
 		Inputs[0].ki.dwFlags = 0;
 
 		Inputs[1] = Inputs[0];
 		Inputs[1].ki.dwFlags = KEYEVENTF_KEYUP;
 
-		SendInput(2, Inputs, sizeof(INPUT));
+		return SendInput(2, Inputs, sizeof(INPUT)) == 2;
 	}
 
 	static bool IsChestOpenable(RPG::GameCore::PropComponent* Prop)
@@ -185,14 +317,86 @@ namespace AutoLoot
 		return false;
 	}
 
-	static bool IsOtherCollectible(RPG::GameCore::PropComponent* Prop)
+	static bool HasInteractionAffordance(RPG::GameCore::PropComponent* Prop)
 	{
-		if (!Prop || Prop->get_PropType() == RPG::GameCore::PropType::PROP_TREASURE_CHEST || !Prop->_RewardCallback)
+		if (!Prop)
 		{
 			return false;
 		}
 
-		return HasInteractionTrigger(Prop);
+		if (HasInteractionTrigger(Prop))
+		{
+			return true;
+		}
+
+		RPG::Client::TextID Title = Prop->get_InteractTitle();
+		return !Title.IsEmpty();
+	}
+
+	static bool IsExcludedCollectibleType(RPG::GameCore::PropType Type)
+	{
+		switch (Type)
+		{
+		case RPG::GameCore::PropType::PROP_NONE:
+		case RPG::GameCore::PropType::PROP_SUMMON:
+		case RPG::GameCore::PropType::PROP_SPRING:
+		case RPG::GameCore::PropType::PROP_PLATFORM:
+		case RPG::GameCore::PropType::PROP_MATERIAL_ZONE:
+		case RPG::GameCore::PropType::PROP_COCOON:
+		case RPG::GameCore::PropType::PROP_MAPPINGINFO:
+		case RPG::GameCore::PropType::PROP_ELEVATOR:
+		case RPG::GameCore::PropType::PROP_LIGHT:
+		case RPG::GameCore::PropType::PROP_ROGUE_DOOR:
+		case RPG::GameCore::PropType::PROP_ROGUE_OBJECT:
+		case RPG::GameCore::PropType::PROP_ROGUE_CHEST:
+		case RPG::GameCore::PropType::PROP_TELEVISION:
+		case RPG::GameCore::PropType::PROP_ROGUE_HIDDEN_DOOR:
+		case RPG::GameCore::PropType::PROP_PERSPECTIVE_WALL:
+		case RPG::GameCore::PropType::PROP_MAZE_PUZZLE:
+		case RPG::GameCore::PropType::PROP_MAZE_DECAL:
+		case RPG::GameCore::PropType::PROP_ROGUE_REWARD_OBJECT:
+		case RPG::GameCore::PropType::PROP_MAP_ROTATION_CHARGER:
+		case RPG::GameCore::PropType::PROP_MAP_ROTATION_VOLUME:
+		case RPG::GameCore::PropType::PROP_MAP_ROTATION_SWITCHER:
+		case RPG::GameCore::PropType::PROP_TIMELINE_CONTROL:
+		case RPG::GameCore::PropType::PROP_MAZE_JIGSAW:
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	static bool IsOtherCollectible(RPG::GameCore::PropComponent* Prop)
+	{
+		if (!Prop)
+		{
+			return false;
+		}
+
+		RPG::GameCore::PropType Type = Prop->get_PropType();
+
+		if (Type == RPG::GameCore::PropType::PROP_TREASURE_CHEST || IsExcludedCollectibleType(Type))
+		{
+			return false;
+		}
+
+		// RewardCallback is the strongest indicator for collectibles and
+		// readable reward props. Do not also require an interaction trigger:
+		// many interactables only create that trigger when the player is near,
+		// so requiring it during the range scan hides them from Auto Loot.
+		if (Prop->_RewardCallback)
+		{
+			return true;
+		}
+
+		// Fallback for ordinary readable/collectible props whose reward is
+		// driven by their interaction task instead of a reward callback.
+		if (Type == RPG::GameCore::PropType::PROP_ORDINARY && HasInteractionTrigger(Prop))
+		{
+			return true;
+		}
+
+		return false;
 	}
 
 	static bool IsEligibleProp(RPG::GameCore::PropComponent* Prop)
@@ -223,7 +427,32 @@ namespace AutoLoot
 		return DeltaX * DeltaX + DeltaY * DeltaY + DeltaZ * DeltaZ;
 	}
 
-	static RPG::GameCore::GameEntity* FindNextChest(const UnityEngine::Vector3& Origin)
+	static bool IsCandidateEntity(RPG::GameCore::GameEntity* Entity)
+	{
+		if (!Entity)
+		{
+			return false;
+		}
+
+		if (Entity->_EntityType == RPG::GameCore::EntityType::Prop)
+		{
+			return true;
+		}
+
+		return Options.AutoLootOtherCollectibles && Entity->_EntityType == RPG::GameCore::EntityType::PuzzleGameObjectProp;
+	}
+
+	static RPG::GameCore::PropComponent* GetEntityProp(RPG::GameCore::GameEntity* Entity)
+	{
+		if (!Entity)
+		{
+			return NULL;
+		}
+
+		return GetComponent<RPG::GameCore::PropComponent>(Entity, RPG::GameCore::PropComponent_TypeDefinitionIndex, "RPG.GameCore", "PropComponent");
+	}
+
+	static RPG::GameCore::GameEntity* FindNextLoot(const UnityEngine::Vector3& Origin)
 	{
 		System::Collections::Generic::List_1<RPG::GameCore::GameEntity*>* Entities = GetEntityList();
 
@@ -251,19 +480,19 @@ namespace AutoLoot
 		{
 			RPG::GameCore::GameEntity* Entity = Entities->_items->vector[i];
 
-			if (!Entity || Entity->_EntityType != RPG::GameCore::EntityType::Prop)
+			if (!IsCandidateEntity(Entity))
 			{
 				continue;
 			}
 
-			RPG::GameCore::PropComponent* Prop = GetComponent<RPG::GameCore::PropComponent>(Entity, RPG::GameCore::PropComponent_TypeDefinitionIndex);
+			RPG::GameCore::PropComponent* Prop = GetEntityProp(Entity);
 
 			if (!IsEligibleProp(Prop))
 			{
 				continue;
 			}
 
-			System::UInt32 RuntimeID = Entity->_RuntimeID_k__BackingField;
+			System::UInt32 RuntimeID = Entity->get_RuntimeID();
 
 			if (RuntimeID == 0 || IsAttempted(RuntimeID))
 			{
@@ -289,7 +518,7 @@ namespace AutoLoot
 		return BestEntity;
 	}
 
-	static RPG::GameCore::PropComponent* FindChestByRuntimeID(System::UInt32 RuntimeID)
+	static RPG::GameCore::PropComponent* FindPropByRuntimeID(System::UInt32 RuntimeID)
 	{
 		System::Collections::Generic::List_1<RPG::GameCore::GameEntity*>* Entities = GetEntityList();
 
@@ -302,14 +531,14 @@ namespace AutoLoot
 		{
 			RPG::GameCore::GameEntity* Entity = Entities->_items->vector[i];
 
-			if (!Entity || Entity->_EntityType != RPG::GameCore::EntityType::Prop || Entity->_RuntimeID_k__BackingField != RuntimeID)
+			if (!IsCandidateEntity(Entity) || Entity->get_RuntimeID() != RuntimeID)
 			{
 				continue;
 			}
 
-			RPG::GameCore::PropComponent* Prop = GetComponent<RPG::GameCore::PropComponent>(Entity, RPG::GameCore::PropComponent_TypeDefinitionIndex);
+			RPG::GameCore::PropComponent* Prop = GetEntityProp(Entity);
 
-			if (IsEligibleProp(Prop))
+			if (Prop)
 			{
 				return Prop;
 			}
@@ -318,19 +547,40 @@ namespace AutoLoot
 		return NULL;
 	}
 
+	static UnityEngine::Vector3 ComputeApproachPosition(const UnityEngine::Vector3& Target, const UnityEngine::Vector3& Origin)
+	{
+		float DeltaX = Origin.x - Target.x;
+		float DeltaZ = Origin.z - Target.z;
+		float Length = std::sqrt(DeltaX * DeltaX + DeltaZ * DeltaZ);
+
+		if (Length < 0.05f)
+		{
+			return Target;
+		}
+
+		float Offset = Length > 0.85f ? 0.85f : Length;
+		return { Target.x + (DeltaX / Length) * Offset, Target.y, Target.z + (DeltaZ / Length) * Offset };
+	}
+
 	static void FinishRun(bool RestorePosition)
 	{
-		if (RestorePosition && MovedFromOrigin && HasSavedPosition && PlayerEntity)
+		if (RestorePosition && MovedFromOrigin && HasSavedTransform)
 		{
-			SetEntityPosition(PlayerEntity, SavedPosition);
+			RestorePlayerTransform();
 		}
 
 		RunStarted = false;
 		PendingInteract = false;
+		PendingCloseUi = false;
 		MovedFromOrigin = false;
-		HasSavedPosition = false;
+		HasSavedTransform = false;
 		PendingChestID = 0;
-		PlayerEntity = NULL;
+		PendingIsChest = false;
+		PendingTargetPosition = {};
+		PendingApproachPosition = {};
+		InteractSendFailures = 0;
+		RepositionAttempts = 0;
+		CloseUiAttempts = 0;
 	}
 
 	void Menu()
@@ -343,7 +593,7 @@ namespace AutoLoot
 
 		if (ImGui::IsItemHovered())
 		{
-			ImGui::SetTooltip("Teleports to selected lootables within Range, opens them with F, then restores your position. Keep the game window focused.");
+			ImGui::SetTooltip("Teleports to selected lootables within Range, opens them with F, closes reading/reward windows, then restores your position. Keep the game window focused.");
 		}
 
 		if (Options.AutoLoot)
@@ -374,7 +624,7 @@ namespace AutoLoot
 
 			if (ImGui::IsItemHovered())
 			{
-				ImGui::SetTooltip("Targets non-chest interactive reward props (collectibles, books, and similar objects).");
+				ImGui::SetTooltip("Targets non-chest reward and interactive collectible props (collectibles, books, and similar objects).");
 			}
 
 			ImGui::SliderFloat("Delay", &Options.AutoLootDelay, 0.2f, 10.0f, "%.2f s");
@@ -383,8 +633,11 @@ namespace AutoLoot
 
 			if (ImGui::IsItemHovered())
 			{
-				ImGui::SetTooltip("Time to wait after teleporting to a chest before pressing F. Increase this if chests or their reward popups fail to open.");
+				ImGui::SetTooltip("Time to wait after teleporting before pressing F. Increase this if lootables or their reward popups fail to open.");
 			}
+
+			ImGui::Spacing();
+			ImGui::TextWrapped("Status: %s", LootStatus);
 
 			ImGui::Unindent();
 		}
@@ -396,18 +649,23 @@ namespace AutoLoot
 	{
 	}
 
-	void OnFrame()
+	void Update()
 	{
 		if (!Options.AutoLoot)
 		{
-			if (RunStarted || PendingInteract || MovedFromOrigin)
+			if (RunStarted || PendingInteract || MovedFromOrigin || PendingCloseUi)
 			{
 				FinishRun(true);
 			}
 
 			AttemptedChestIDs.clear();
 			NextActionTick = 0;
-
+			LoggedSweepStart = false;
+			LoggedEmptySweep = false;
+			InteractSendFailures = 0;
+			RepositionAttempts = 0;
+			CloseUiAttempts = 0;
+			LootStatus = "Idle";
 			return;
 		}
 
@@ -416,12 +674,19 @@ namespace AutoLoot
 			FinishRun(false);
 			AttemptedChestIDs.clear();
 			NextActionTick = 0;
-
+			PendingCloseUi = false;
+			LoggedSweepStart = false;
+			LoggedEmptySweep = false;
+			InteractSendFailures = 0;
+			RepositionAttempts = 0;
+			CloseUiAttempts = 0;
+			LootStatus = "Waiting for Adventure mode.";
 			return;
 		}
 
 		if (!IsGameForeground())
 		{
+			LootStatus = "Game window is not focused.";
 			return;
 		}
 
@@ -434,16 +699,164 @@ namespace AutoLoot
 				return;
 			}
 
-			if (FindChestByRuntimeID(PendingChestID))
+			if (!CanPlayerAct())
 			{
-				SendInteractKey();
+				LootStatus = IsDialogueOrPerformanceOpen() ? "Dialogue open. Finish it to continue." : "Waiting for player control...";
+				NextActionTick = Now + 300;
+				return;
 			}
 
-			PendingInteract = false;
-			PendingChestID = 0;
-			NextActionTick = Now + 600;
+			RPG::GameCore::PropComponent* PendingProp = FindPropByRuntimeID(PendingChestID);
 
+			if (!PendingProp)
+			{
+				PendingInteract = false;
+				PendingChestID = 0;
+				PendingIsChest = false;
+				PendingCloseUi = false;
+				NextActionTick = Now + 300;
+				LootStatus = "Lootable disappeared. Checking next target...";
+				return;
+			}
+
+			UnityEngine::Transform* PlayerTransform = GetLocalPlayerTransform();
+
+			if (!PlayerTransform)
+			{
+				NextActionTick = Now + 300;
+				LootStatus = "Waiting for player...";
+				return;
+			}
+
+			UnityEngine::Vector3 PlayerPosition = PlayerTransform->get_position();
+			float DeltaX = PlayerPosition.x - PendingTargetPosition.x;
+			float DeltaZ = PlayerPosition.z - PendingTargetPosition.z;
+			bool TooFar = (DeltaX * DeltaX + DeltaZ * DeltaZ) > 4.0f;
+
+			if (TooFar)
+			{
+				if (RepositionAttempts >= 2)
+				{
+					PendingInteract = false;
+					PendingChestID = 0;
+					PendingIsChest = false;
+					PendingCloseUi = false;
+					NextActionTick = Now + 300;
+					LootStatus = "Could not reach lootable. Skipping target...";
+					PipsiLog("AutoLoot: reposition limit reached; skipping target.");
+					return;
+				}
+
+				// The game may have moved the player while the delay elapsed.
+				UnityEngine::Vector3 Position = PendingApproachPosition;
+				PlayerTransform->set_position(Position);
+
+				float FaceX = PendingTargetPosition.x - PendingApproachPosition.x;
+				float FaceZ = PendingTargetPosition.z - PendingApproachPosition.z;
+
+				if (FaceX * FaceX + FaceZ * FaceZ > 0.0001f)
+				{
+					PlayerTransform->LookAt_3(PendingTargetPosition);
+				}
+
+				RepositionAttempts++;
+				float Delay = Options.AutoLootDelay;
+
+				if (Delay < 0.2f)
+				{
+					Delay = 0.2f;
+				}
+				else if (Delay > 10.0f)
+				{
+					Delay = 10.0f;
+				}
+
+				NextActionTick = Now + (DWORD)(Delay * 1000.0f);
+				LootStatus = "Repositioned. Waiting before interaction...";
+				return;
+			}
+
+			// Check affordance only after the player is at the approach point;
+			// some interaction triggers are created by proximity.
+			if (!PendingIsChest && !HasInteractionAffordance(PendingProp))
+			{
+				PendingInteract = false;
+				PendingChestID = 0;
+				PendingIsChest = false;
+				PendingCloseUi = false;
+				NextActionTick = Now + 300;
+				LootStatus = "Lootable has no interaction prompt. Skipping...";
+				PipsiLog("AutoLoot: skipping target with no F interaction affordance.");
+				return;
+			}
+
+			if (!SendKey((WORD)'F'))
+			{
+				InteractSendFailures++;
+
+				if (InteractSendFailures >= 3)
+				{
+					PendingInteract = false;
+					PendingChestID = 0;
+					PendingIsChest = false;
+					PendingCloseUi = false;
+					InteractSendFailures = 0;
+					NextActionTick = Now + 300;
+					LootStatus = "Could not send interact key. Skipping target...";
+					PipsiLog("AutoLoot: failed to send F three times; skipping target.");
+					return;
+				}
+
+				NextActionTick = Now + 200;
+				LootStatus = "Could not send interact key. Retrying...";
+				return;
+			}
+
+			InteractSendFailures = 0;
+			RepositionAttempts = 0;
+			CloseUiAttempts = 0;
+			PendingInteract = false;
+			PendingCloseUi = true;
+			PendingChestID = 0;
+			PendingIsChest = false;
+			NextActionTick = Now + 650;
+			LootStatus = "Interacted. Checking for reward/reading window...";
 			return;
+		}
+
+		if (PendingCloseUi)
+		{
+			if ((LONG)(Now - NextActionTick) < 0)
+			{
+				return;
+			}
+
+			if (IsDialogueOrPerformanceOpen())
+			{
+				PendingCloseUi = false;
+				CloseUiAttempts = 0;
+				LootStatus = "Dialogue open. Finish it to continue.";
+				return;
+			}
+
+			if (IsInteractionWindowOpen())
+			{
+				if (CloseUiAttempts < 3 && SendKey(VK_ESCAPE))
+				{
+					CloseUiAttempts++;
+					PipsiLog("AutoLoot: closing interaction window with Escape (attempt %d).", CloseUiAttempts);
+					NextActionTick = Now + 400;
+					LootStatus = "Closing interaction window...";
+					return;
+				}
+
+				PendingCloseUi = false;
+				CloseUiAttempts = 0;
+				return;
+			}
+
+			PendingCloseUi = false;
+			CloseUiAttempts = 0;
 		}
 
 		if ((LONG)(Now - NextActionTick) < 0)
@@ -451,46 +864,87 @@ namespace AutoLoot
 			return;
 		}
 
+		if (!CanPlayerAct())
+		{
+			LootStatus = IsDialogueOrPerformanceOpen() ? "Dialogue open. Finish it to continue." : "Waiting for player control...";
+			NextActionTick = Now + 300;
+			return;
+		}
+
 		if (!RunStarted)
 		{
-			PlayerEntity = RPG::GameCore::AdventureStatic::GetLocalPlayer();
-			HasSavedPosition = PlayerEntity && GetEntityPosition(PlayerEntity, &SavedPosition);
-
-			if (!HasSavedPosition)
+			if (!SavePlayerTransform())
 			{
 				NextActionTick = Now + 500;
+				LootStatus = "Waiting for player...";
 				return;
 			}
 
 			RunStarted = true;
 			MovedFromOrigin = false;
+			LootStatus = "Scanning for lootables...";
+
+			if (!LoggedSweepStart)
+			{
+				LoggedSweepStart = true;
+				PipsiLog("AutoLoot: sweep started (range=%.1f, chests=%d, collectibles=%d, delay=%.2f).",
+					Options.AutoLootRange, Options.AutoLootChests ? 1 : 0, Options.AutoLootOtherCollectibles ? 1 : 0, Options.AutoLootDelay);
+			}
 		}
 
-		RPG::GameCore::GameEntity* Chest = FindNextChest(SavedPosition);
+		RPG::GameCore::GameEntity* Loot = FindNextLoot(SavedPosition);
 
-		if (!Chest)
+		if (!Loot)
 		{
 			FinishRun(true);
 			NextActionTick = Now + 3000;
+			LootStatus = "No more lootables in range.";
+
+			if (!LoggedEmptySweep)
+			{
+				PipsiLog("AutoLoot: no eligible lootables found in range.");
+				LoggedEmptySweep = true;
+			}
 
 			return;
 		}
 
-		System::UInt32 RuntimeID = Chest->_RuntimeID_k__BackingField;
-		UnityEngine::Vector3 ChestPosition = {};
+		UnityEngine::Transform* PlayerTransform = GetLocalPlayerTransform();
+		UnityEngine::Vector3 LootPosition = {};
 
-		if (!GetEntityPosition(Chest, &ChestPosition) || !SetEntityPosition(PlayerEntity, ChestPosition))
+		if (!PlayerTransform || !GetEntityPosition(Loot, &LootPosition))
 		{
-			AttemptedChestIDs.push_back(RuntimeID);
+			AttemptedChestIDs.push_back(Loot->get_RuntimeID());
 			NextActionTick = Now + 100;
-
 			return;
+		}
+
+		System::UInt32 RuntimeID = Loot->get_RuntimeID();
+		RPG::GameCore::PropComponent* Prop = GetEntityProp(Loot);
+		bool IsChest = IsChestOpenable(Prop);
+		UnityEngine::Vector3 ApproachPosition = ComputeApproachPosition(LootPosition, SavedPosition);
+		UnityEngine::Vector3 Position = ApproachPosition;
+		PlayerTransform->set_position(Position);
+
+		float DeltaX = LootPosition.x - ApproachPosition.x;
+		float DeltaZ = LootPosition.z - ApproachPosition.z;
+
+		if (DeltaX * DeltaX + DeltaZ * DeltaZ > 0.0001f)
+		{
+			PlayerTransform->LookAt_3(LootPosition);
 		}
 
 		AttemptedChestIDs.push_back(RuntimeID);
 		PendingChestID = RuntimeID;
+		PendingIsChest = IsChest;
+		PendingTargetPosition = LootPosition;
+		PendingApproachPosition = ApproachPosition;
+		InteractSendFailures = 0;
+		RepositionAttempts = 0;
+		CloseUiAttempts = 0;
 		PendingInteract = true;
 		MovedFromOrigin = true;
+		LoggedEmptySweep = false;
 
 		float Delay = Options.AutoLootDelay;
 
@@ -504,6 +958,10 @@ namespace AutoLoot
 		}
 
 		NextActionTick = Now + (DWORD)(Delay * 1000.0f);
+		LootStatus = IsChest ? "Teleported to chest. Waiting to open..." : "Teleported to collectible. Waiting to interact...";
+		PipsiLog("AutoLoot: target id=%u kind=%s propType=%d at (%.1f, %.1f, %.1f).",
+			RuntimeID, IsChest ? "chest" : "collectible", Prop ? (int)Prop->get_PropType() : -1,
+			LootPosition.x, LootPosition.y, LootPosition.z);
 	}
 
 	bool Setup()

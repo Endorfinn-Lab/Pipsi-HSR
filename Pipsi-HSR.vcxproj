@@ -227,4 +227,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <Target Name="PatchSdkObjectLayout" BeforeTargets="ClCompile">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)tools\Patch-SDK.ps1&quot; -SdkRoot &quot;$(ProjectDir)include\global\unitysdk&quot;" />
+  </Target>
 </Project>

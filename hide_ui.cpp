@@ -6,9 +6,7 @@ namespace HideUi
 {
 	static float LastUpdateTime = 0.0f;
 
-	static HOOK OnUpdateHook = {};
-
-	static System::Void OnUpdateDetour(RPG::Client::RPGApplication* _this)
+	static void Apply()
 	{
 		float CurrentTime = UnityEngine::Time::get_unscaledTime();
 
@@ -23,8 +21,6 @@ namespace HideUi
 
 			LastUpdateTime = CurrentTime;
 		}
-
-		CALL_ORIGINAL(OnUpdateHook, OnUpdateDetour, _this);
 	}
 
 	void Menu()
@@ -42,17 +38,13 @@ namespace HideUi
 	{
 	}
 
-	void OnFrame()
+	void Update()
 	{
+		Apply();
 	}
 
 	bool Setup()
 	{
-		if (!IsHookActive(&OnUpdateHook) && !CreateHook(&OnUpdateHook, (PBYTE)hIl2Cpp + RPG_CLIENT_RPGAPPLICATION_ONUPDATE_OFFSET, OnUpdateDetour, FALSE))
-		{
-			return FALSE;
-		}
-
 		return TRUE;
 	}
 }

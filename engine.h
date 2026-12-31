@@ -30,6 +30,11 @@
 #include "unitysdk/UnityEngine/Time.h"
 #include "unitysdk/UnityEngine/Transform.h"
 
+// AnimeSDK's generated field offsets include the 16-byte IL2CPP object header.
+// tools\Patch-SDK.ps1 models that header in System::Object; without it every
+// direct field access on a managed reference type is off by 0x10.
+static_assert(sizeof(System::Object) == 0x10, "SDK System.Object header patch is missing; run tools\\Patch-SDK.ps1.");
+
 System::String* CreateSystemString(LPCSTR String, int Length);
 System::String* CreateSystemString(LPCWSTR String, int Length);
 
@@ -67,7 +72,7 @@ inline UnityEngine::Vector3& operator-=(UnityEngine::Vector3& A, const UnityEngi
 }
 
 template <typename T>
-T* GetComponent(RPG::GameCore::GameEntity* GameEntity, DWORD TypeDefinitionIndex)
+T* GetComponent(RPG::GameCore::GameEntity* GameEntity, DWORD TypeDefinitionIndex, const char* ExpectedNamespace = NULL, const char* ExpectedClassName = NULL)
 {
 	if (!GameEntity)
 	{
@@ -84,7 +89,48 @@ T* GetComponent(RPG::GameCore::GameEntity* GameEntity, DWORD TypeDefinitionIndex
 
 		if (ComponentObject && ComponentObject->klass == ComponentClass)
 		{
-			return (T*)Component;
+			if (!ExpectedClassName)
+			{
+				return (T*)Component;
+			}
+
+			if (ComponentClass)
+			{
+				const char* ClassName = ComponentClass->GetName();
+				const char* Namespace = ComponentClass->GetNamespace();
+
+				if (ClassName && strcmp(ClassName, ExpectedClassName) == 0 &&
+					(!ExpectedNamespace || (Namespace && strcmp(Namespace, ExpectedNamespace) == 0)))
+				{
+					return (T*)Component;
+				}
+			}
+		}
+	}
+
+	// If the generated type index did not resolve to the live class pointer,
+	// fall back to the runtime class name. This keeps component lookup working
+	// across SDK captures where the enumeration order can differ.
+	if (ExpectedClassName)
+	{
+		for (int i = 0; i < ComponentCount; ++i)
+		{
+			RPG::GameCore::GameComponentBase* Component = GameEntity->GetComponentAtIndex(i);
+			Il2CppObject* ComponentObject = reinterpret_cast<Il2CppObject*>(Component);
+
+			if (!ComponentObject || !ComponentObject->klass)
+			{
+				continue;
+			}
+
+			const char* ClassName = ComponentObject->klass->GetName();
+			const char* Namespace = ComponentObject->klass->GetNamespace();
+
+			if (ClassName && strcmp(ClassName, ExpectedClassName) == 0 &&
+				(!ExpectedNamespace || (Namespace && strcmp(Namespace, ExpectedNamespace) == 0)))
+			{
+				return (T*)Component;
+			}
 		}
 	}
 

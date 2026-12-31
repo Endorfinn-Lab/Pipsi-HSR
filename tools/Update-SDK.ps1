@@ -235,6 +235,12 @@ if ($LASTEXITCODE -ne 0 -or -not $Commit) {
 
 Write-Host "SDK updated to $RemoteVersion ($Commit)."
 
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "Patch-SDK.ps1") -SdkRoot (Join-Path $SdkDir "unitysdk")
+
+if ($LASTEXITCODE -ne 0) {
+    throw "Failed to apply the SDK object-layout compatibility patch."
+}
+
 if ($NoBuild) {
     exit 0
 }

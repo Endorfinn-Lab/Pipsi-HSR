@@ -76,3 +76,6 @@ struct OPTIONS
 };
 
 extern OPTIONS Options;
+
+void PipsiEnableLogging();
+void PipsiLog(const char* Format, ...);

@@ -2,6 +2,8 @@
 
 #include "auto_quest.h"
 
+#include <cmath>
+#include <cstring>
 #include <float.h>
 
 #include "unitysdk/RPG/Client/DialogueManager.h"
@@ -42,6 +44,9 @@ namespace AutoQuest
 		System::UInt32 SubMissionID;
 		System::UInt32 Progress;
 		System::UInt32 RuntimeID;
+		RPG::GameCore::MissionWayPointType WayPointType;
+		System::UInt32 GroupID;
+		System::UInt32 EntityID;
 	};
 
 	static bool HasObjective = false;
@@ -50,11 +55,27 @@ namespace AutoQuest
 	static bool DialogueSeenForObjective = false;
 	static DWORD NextActionTick = 0;
 	static DWORD RetryTick = 0;
+	static DWORD PostDialogueTick = 0;
 	static int InteractionRetries = 0;
+	static int RepositionAttempts = 0;
+	static int SendFailureCount = 0;
+	static int CloseUiAttempts = 0;
+	static DWORD CloseUiTick = 0;
 	static System::UInt32 LastSubMissionID = 0;
 	static System::UInt32 LastProgress = 0;
 	static System::UInt32 LastRuntimeID = 0;
 	static const char* QuestStatus = "Idle";
+
+	static void SetStatus(const char* NewStatus)
+	{
+		if (!NewStatus || strcmp(QuestStatus, NewStatus) == 0)
+		{
+			return;
+		}
+
+		QuestStatus = NewStatus;
+		PipsiLog("AutoQuest: %s", QuestStatus);
+	}
 
 	static RPG::Client::GamePhaseType GetCurrentPhase()
 	{
@@ -146,6 +167,66 @@ namespace AutoQuest
 		return DeltaX * DeltaX + DeltaY * DeltaY + DeltaZ * DeltaZ;
 	}
 
+	static RPG::Client::ModuleManager* GetModuleManager();
+
+	static UnityEngine::Vector3 ComputeApproachPosition(const UnityEngine::Vector3& Target, const UnityEngine::Vector3& Origin)
+	{
+		float DeltaX = Origin.x - Target.x;
+		float DeltaZ = Origin.z - Target.z;
+		float Length = std::sqrt(DeltaX * DeltaX + DeltaZ * DeltaZ);
+
+		if (Length < 0.05f)
+		{
+			return Target;
+		}
+
+		float Offset = Length > 0.85f ? 0.85f : Length;
+		return { Target.x + (DeltaX / Length) * Offset, Target.y, Target.z + (DeltaZ / Length) * Offset };
+	}
+
+	static bool TeleportNearTarget(RPG::GameCore::GameEntity* Player, const UnityEngine::Vector3& TargetPosition)
+	{
+		if (!Player)
+		{
+			return false;
+		}
+
+		UnityEngine::GameObject* GameObject = Player->get_UnityGO();
+
+		if (!GameObject)
+		{
+			return false;
+		}
+
+		UnityEngine::Transform* Transform = GameObject->get_transform();
+
+		if (!Transform)
+		{
+			return false;
+		}
+
+		UnityEngine::Vector3 PlayerPosition = TargetPosition;
+
+		if (!GetEntityPosition(Player, &PlayerPosition))
+		{
+			return false;
+		}
+
+		UnityEngine::Vector3 ApproachPosition = ComputeApproachPosition(TargetPosition, PlayerPosition);
+		UnityEngine::Vector3 Position = ApproachPosition;
+		Transform->set_position(Position);
+
+		float DeltaX = TargetPosition.x - ApproachPosition.x;
+		float DeltaZ = TargetPosition.z - ApproachPosition.z;
+
+		if (DeltaX * DeltaX + DeltaZ * DeltaZ > 0.0001f)
+		{
+			Transform->LookAt_3(TargetPosition);
+		}
+
+		return true;
+	}
+
 	static bool IsGameForeground()
 	{
 		HWND ForegroundWindow = GetForegroundWindow();
@@ -158,6 +239,44 @@ namespace AutoQuest
 		DWORD ProcessID = 0;
 		GetWindowThreadProcessId(ForegroundWindow, &ProcessID);
 		return ProcessID == GetCurrentProcessId();
+	}
+
+	static bool IsPlayerControlLocked()
+	{
+		RPG::Client::ModuleManager* ModuleManager = GetModuleManager();
+
+		if (!ModuleManager || !ModuleManager->GamePlayLockModule)
+		{
+			return false;
+		}
+
+		RPG::Client::GamePlayLockModule* GamePlayLockModule = ModuleManager->GamePlayLockModule;
+
+		return GamePlayLockModule->IsLockBy(RPG::Client::LockSource::TaskLockPlayerControl) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::TaskLockAll) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::UI) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::UIWithoutSound) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::PauseGame) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::PropInteract) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::FullScreenLock) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::Teleport);
+	}
+
+	static bool IsInteractionWindowOpen()
+	{
+		RPG::Client::ModuleManager* ModuleManager = GetModuleManager();
+
+		if (!ModuleManager || !ModuleManager->GamePlayLockModule)
+		{
+			return false;
+		}
+
+		RPG::Client::GamePlayLockModule* GamePlayLockModule = ModuleManager->GamePlayLockModule;
+
+		return GamePlayLockModule->IsLockBy(RPG::Client::LockSource::UI) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::UIWithoutSound) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::PropInteract) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::FullScreenLock);
 	}
 
 	static bool SendKey(WORD VirtualKey)
@@ -258,7 +377,19 @@ namespace AutoQuest
 		{
 			RPG::GameCore::GameEntity* Entity = EntityManager->FindEntityByGroupEntityID(Info.GroupID, Info.EntityID);
 
-			if (Entity && Entity != Player && Entity->get_RuntimeID() != 0)
+			if (Entity && Entity != Player && Entity->get_RuntimeID() != 0 && IsExpectedEntityType(Entity->_EntityType, Info.Type))
+			{
+				return Entity;
+			}
+		}
+
+		if (EntityManager && Info.EntityID != 0)
+		{
+			RPG::GameCore::GameEntity* Entity = EntityManager->FindEntityByServerEntityID(Info.EntityID);
+
+			if (Entity && Entity != Player && Entity->get_RuntimeID() != 0 &&
+				(Info.GroupID == 0 || Entity->get_GroupID() == Info.GroupID) &&
+				IsExpectedEntityType(Entity->_EntityType, Info.Type))
 			{
 				return Entity;
 			}
@@ -289,20 +420,23 @@ namespace AutoQuest
 				continue;
 			}
 
-			if (Info.GroupID != 0)
+			if (Info.GroupID != 0 && Entity->get_GroupID() != Info.GroupID)
 			{
-				if (Entity->get_GroupID() != Info.GroupID)
-				{
-					continue;
-				}
+				continue;
 			}
-			else if (Info.EntityID == 0 || Entity->get_GroupEntityID() != Info.EntityID)
+
+			if (Info.GroupID == 0 && Info.EntityID == 0)
 			{
 				continue;
 			}
 
 			if (Info.EntityID != 0)
 			{
+				if (!IsExpectedEntityType(Entity->_EntityType, Info.Type))
+				{
+					continue;
+				}
+
 				if (Entity->get_GroupEntityID() == Info.EntityID)
 				{
 					return Entity;
@@ -312,6 +446,8 @@ namespace AutoQuest
 				{
 					ByServerID = Entity;
 				}
+
+				continue;
 			}
 
 			if (IsExpectedEntityType(Entity->_EntityType, Info.Type))
@@ -341,7 +477,12 @@ namespace AutoQuest
 			}
 		}
 
-		return ByServerID ? ByServerID : ByType;
+		if (Info.EntityID != 0)
+		{
+			return ByServerID;
+		}
+
+		return ByType;
 	}
 
 	static bool ResolveSubMissionTarget(RPG::Client::SubMissionData* SubMission, RPG::GameCore::GameEntity* Player, bool HasPlayerPosition, const UnityEngine::Vector3& PlayerPosition, QuestTarget* Target, bool& TargetOnOtherMap, bool& UnsupportedTarget, bool& TargetNotLoaded)
@@ -396,6 +537,9 @@ namespace AutoQuest
 		Target->SubMissionID = SubMission->get_ID();
 		Target->Progress = SubMission->get_CurrentProgress();
 		Target->RuntimeID = RuntimeID;
+		Target->WayPointType = Info.Type;
+		Target->GroupID = Info.GroupID;
+		Target->EntityID = Info.EntityID;
 		return true;
 	}
 
@@ -494,22 +638,22 @@ namespace AutoQuest
 		switch (Result)
 		{
 		case LookupResult::NotReady:
-			QuestStatus = "Waiting for mission data...";
+			SetStatus("Waiting for mission data...");
 			break;
 		case LookupResult::NoQuest:
-			QuestStatus = "No tracked quest. Track one in the Quest menu first.";
+			SetStatus("No tracked quest. Track one in the Quest menu first.");
 			break;
 		case LookupResult::NoObjective:
-			QuestStatus = "The tracked quest has no active in-map objective.";
+			SetStatus("The tracked quest has no active in-map objective.");
 			break;
 		case LookupResult::TargetOnAnotherMap:
-			QuestStatus = "The objective is on another map. Switch maps manually.";
+			SetStatus("The objective is on another map. Switch maps manually.");
 			break;
 		case LookupResult::UnsupportedTarget:
-			QuestStatus = "The objective must be handled manually (combat, anchor, or minigame).";
+			SetStatus("The objective must be handled manually (combat, anchor, or minigame).");
 			break;
 		case LookupResult::TargetNotLoaded:
-			QuestStatus = "The objective target is not loaded yet.";
+			SetStatus("The objective target is not loaded yet.");
 			break;
 		default:
 			break;
@@ -523,7 +667,12 @@ namespace AutoQuest
 		PendingInteract = false;
 		DialogueSeenForObjective = false;
 		RetryTick = 0;
+		PostDialogueTick = 0;
 		InteractionRetries = 0;
+		RepositionAttempts = 0;
+		SendFailureCount = 0;
+		CloseUiAttempts = 0;
+		CloseUiTick = 0;
 		LastSubMissionID = 0;
 		LastProgress = 0;
 		LastRuntimeID = 0;
@@ -533,7 +682,7 @@ namespace AutoQuest
 	{
 		ClearObjective();
 		NextActionTick = 0;
-		QuestStatus = "Idle";
+		SetStatus("Idle");
 	}
 
 	void Menu()
@@ -568,7 +717,7 @@ namespace AutoQuest
 
 			if (ImGui::IsItemHovered())
 			{
-				ImGui::SetTooltip("Sends Space to advance dialogue text while Auto Quest is running. Dialogue choices still require manual selection.");
+				ImGui::SetTooltip("Sends Space to advance dialogue text opened by Auto Quest. Dialogue choices still require manual selection.");
 			}
 
 			ImGui::Spacing();
@@ -584,7 +733,7 @@ namespace AutoQuest
 	{
 	}
 
-	void OnFrame()
+	void Update()
 	{
 		if (!Options.AutoQuest)
 		{
@@ -596,7 +745,7 @@ namespace AutoQuest
 		{
 			ClearObjective();
 			NextActionTick = 0;
-			QuestStatus = "Waiting for Adventure mode.";
+			SetStatus("Waiting for Adventure mode.");
 
 			return;
 		}
@@ -604,7 +753,7 @@ namespace AutoQuest
 		if (!IsGameForeground())
 		{
 			PendingInteract = false;
-			QuestStatus = "Game window is not focused.";
+			SetStatus("Game window is not focused.");
 
 			return;
 		}
@@ -618,11 +767,20 @@ namespace AutoQuest
 			if (DialogueManager->get_IsInDialog())
 			{
 				PendingInteract = false;
+
+				if (!HasInteracted)
+				{
+					PostDialogueTick = 0;
+					SetStatus("Dialogue open. Finish it to continue.");
+					return;
+				}
+
 				DialogueSeenForObjective = true;
+				PostDialogueTick = 0;
 
 				if (!Options.AutoQuestAutoTalk)
 				{
-					QuestStatus = "Dialogue open. Advance it manually.";
+					SetStatus("Dialogue open. Advance it manually.");
 					return;
 				}
 
@@ -630,13 +788,13 @@ namespace AutoQuest
 
 				if (!TalkModule)
 				{
-					QuestStatus = "Waiting for dialogue data...";
+					SetStatus("Waiting for dialogue data...");
 					return;
 				}
 
 				if (TalkModule->get_IsWaitingChoice())
 				{
-					QuestStatus = "Dialogue choice waiting. Select it manually.";
+					SetStatus("Dialogue choice waiting. Select it manually.");
 					return;
 				}
 
@@ -647,12 +805,12 @@ namespace AutoQuest
 
 				if (!SendKey(VK_SPACE))
 				{
-					QuestStatus = "Game window is not focused.";
+					SetStatus("Game window is not focused.");
 					return;
 				}
 
 				NextActionTick = Now + DelayMs;
-				QuestStatus = "Advancing dialogue...";
+				SetStatus("Advancing dialogue...");
 
 				return;
 			}
@@ -660,10 +818,41 @@ namespace AutoQuest
 			if (DialogueManager->get_IsInPerformance())
 			{
 				PendingInteract = false;
-				QuestStatus = "Waiting for the current scene to finish...";
+				PostDialogueTick = 0;
+				SetStatus("Waiting for the current scene to finish...");
 
 				return;
 			}
+		}
+
+		if (IsPlayerControlLocked())
+		{
+			PendingInteract = false;
+
+			RPG::Client::TalkModule* TalkModule = GetTalkModule();
+			bool InDialogue = (DialogueManager && (DialogueManager->get_IsInDialog() || DialogueManager->get_IsInPerformance())) ||
+				(TalkModule && TalkModule->get_IsWaitingChoice());
+
+			if (HasInteracted && !DialogueSeenForObjective && !InDialogue && IsInteractionWindowOpen() && (LONG)(Now - NextActionTick) >= 0)
+			{
+				if (CloseUiAttempts < 3 && (LONG)(Now - CloseUiTick) >= 0)
+				{
+					bool Sent = SendKey(VK_ESCAPE);
+					CloseUiAttempts++;
+					CloseUiTick = Now + 400;
+
+					if (Sent)
+					{
+						RetryTick = Now + 1500;
+						PipsiLog("AutoQuest: closing interaction window (attempt %d).", CloseUiAttempts);
+						SetStatus("Closing interaction window...");
+						return;
+					}
+				}
+			}
+
+			SetStatus("Waiting for player control...");
+			return;
 		}
 
 		QuestTarget Target = {};
@@ -691,25 +880,81 @@ namespace AutoQuest
 			PendingInteract = false;
 			DialogueSeenForObjective = false;
 			RetryTick = 0;
+			PostDialogueTick = 0;
 			InteractionRetries = 0;
+			RepositionAttempts = 0;
+			SendFailureCount = 0;
+			CloseUiAttempts = 0;
+			CloseUiTick = 0;
 			LastSubMissionID = Target.SubMissionID;
 			LastProgress = Target.Progress;
 			LastRuntimeID = Target.RuntimeID;
 			NextActionTick = Now;
+			SetStatus("Objective found. Teleporting...");
+			PipsiLog("AutoQuest: objective subMission=%u progress=%u runtimeID=%u waypointType=%d group=%u entity=%u.",
+				Target.SubMissionID, Target.Progress, Target.RuntimeID, (int)Target.WayPointType, Target.GroupID, Target.EntityID);
 		}
 
 		if (HasInteracted)
 		{
-			if (!DialogueSeenForObjective && InteractionRetries == 0 && (LONG)(Now - RetryTick) >= 0)
+			if (DialogueSeenForObjective)
+			{
+				RPG::Client::TalkModule* TalkModule = GetTalkModule();
+				bool DialogueStillOpen = (DialogueManager && (DialogueManager->get_IsInDialog() || DialogueManager->get_IsInPerformance())) ||
+					(TalkModule && TalkModule->get_IsWaitingChoice());
+
+				if (DialogueStillOpen)
+				{
+					PostDialogueTick = 0;
+					SetStatus("Interacted. Waiting for the quest to update...");
+					return;
+				}
+
+				if (PostDialogueTick == 0)
+				{
+					PostDialogueTick = Now + 3000;
+					SetStatus("Dialogue ended. Waiting for the quest to update...");
+					return;
+				}
+
+				if ((LONG)(Now - PostDialogueTick) >= 0)
+				{
+					if (InteractionRetries < 3)
+					{
+						HasInteracted = false;
+						DialogueSeenForObjective = false;
+						PostDialogueTick = 0;
+						InteractionRetries++;
+						NextActionTick = Now + 500;
+						SetStatus("Dialogue ended without an objective update. Retrying...");
+						PipsiLog("AutoQuest: retrying interaction after dialogue (attempt %d).", InteractionRetries + 1);
+						return;
+					}
+
+					SetStatus("Dialogue did not advance the quest. Re-enable Auto Quest to retry.");
+					return;
+				}
+
+				SetStatus("Interacted. Waiting for the quest to update...");
+				return;
+			}
+
+			if (InteractionRetries < 3 && (LONG)(Now - RetryTick) >= 0)
 			{
 				HasInteracted = false;
 				InteractionRetries++;
 				NextActionTick = Now + 500;
-				QuestStatus = "Interaction did not register. Retrying...";
+				SetStatus("Interaction did not register. Retrying...");
 				return;
 			}
 
-			QuestStatus = "Interacted. Waiting for the quest to update...";
+			if (InteractionRetries >= 3)
+			{
+				SetStatus("Interaction did not advance the quest. Re-enable Auto Quest to retry.");
+				return;
+			}
+
+			SetStatus("Interacted. Waiting for the quest to update...");
 			return;
 		}
 
@@ -717,7 +962,7 @@ namespace AutoQuest
 		{
 			if ((LONG)(Now - NextActionTick) < 0)
 			{
-				QuestStatus = "Teleported. Waiting before interaction...";
+				SetStatus("Teleported. Waiting before interaction...");
 				return;
 			}
 
@@ -729,42 +974,95 @@ namespace AutoQuest
 			{
 				PendingInteract = false;
 				NextActionTick = Now + 500;
-				QuestStatus = "The objective target is not ready.";
+				SetStatus("The objective target is not ready.");
 
 				return;
 			}
 
-			if (!GetEntityPosition(Player, &PlayerPosition) || DistanceSquared(PlayerPosition, TargetPosition) > 4.0f)
+			bool HasPlayerPosition = GetEntityPosition(Player, &PlayerPosition);
+			bool TooFar = true;
+
+			if (HasPlayerPosition)
 			{
-				if (!SetEntityPosition(Player, TargetPosition))
+				float DeltaX = PlayerPosition.x - TargetPosition.x;
+				float DeltaZ = PlayerPosition.z - TargetPosition.z;
+				TooFar = (DeltaX * DeltaX + DeltaZ * DeltaZ) > 4.0f;
+			}
+
+			if (TooFar)
+			{
+				if (RepositionAttempts >= 2)
+				{
+					PendingInteract = false;
+					HasInteracted = true;
+					PostDialogueTick = 0;
+
+					if (InteractionRetries < 3)
+					{
+						InteractionRetries++;
+					}
+
+					NextActionTick = Now + 500;
+					RetryTick = Now + 500;
+					SetStatus("Could not reach the objective. Retrying...");
+					PipsiLog("AutoQuest: reposition limit reached for runtimeID=%u.", Target.RuntimeID);
+					return;
+				}
+
+				if (!TeleportNearTarget(Player, TargetPosition))
 				{
 					PendingInteract = false;
 					NextActionTick = Now + 500;
-					QuestStatus = "Could not teleport to the objective.";
+					SetStatus("Could not teleport to the objective.");
 
 					return;
 				}
 
+				RepositionAttempts++;
 				NextActionTick = Now + DelayMs;
-				QuestStatus = "Repositioned. Waiting before interaction...";
+				SetStatus("Repositioned. Waiting before interaction...");
 
 				return;
 			}
 
 			if (!SendKey((WORD)'F'))
 			{
+				SendFailureCount++;
 				PendingInteract = false;
-				NextActionTick = Now + 500;
-				QuestStatus = "Game window is not focused.";
+
+				if (SendFailureCount >= 3)
+				{
+					HasInteracted = true;
+					PostDialogueTick = 0;
+
+					if (InteractionRetries < 3)
+					{
+						InteractionRetries++;
+					}
+
+					NextActionTick = Now + 500;
+					RetryTick = Now + 500;
+					SetStatus("Could not send the interact key. Retrying...");
+					PipsiLog("AutoQuest: failed to send F to runtimeID=%u three times.", Target.RuntimeID);
+					return;
+				}
+
+				NextActionTick = Now + 300;
+				SetStatus("Could not send the interact key. Retrying...");
 
 				return;
 			}
 
+			SendFailureCount = 0;
+			RepositionAttempts = 0;
+			CloseUiAttempts = 0;
+			CloseUiTick = 0;
 			PendingInteract = false;
 			HasInteracted = true;
 			NextActionTick = Now + 600;
 			RetryTick = Now + 2500;
-			QuestStatus = "Interacted. Waiting for the quest to update...";
+			SetStatus("Interacted. Waiting for the quest to update...");
+			PipsiLog("AutoQuest: sent F to runtimeID=%u (attempt %d).", Target.RuntimeID, InteractionRetries + 1);
 
 			return;
 		}
@@ -777,17 +1075,26 @@ namespace AutoQuest
 		RPG::GameCore::GameEntity* Player = RPG::GameCore::AdventureStatic::GetLocalPlayer();
 		UnityEngine::Vector3 TargetPosition = {};
 
-		if (!Player || !GetEntityPosition(Target.Entity, &TargetPosition) || !SetEntityPosition(Player, TargetPosition))
+		if (!Player || !GetEntityPosition(Target.Entity, &TargetPosition))
 		{
 			NextActionTick = Now + 500;
-			QuestStatus = "Could not teleport to the objective.";
+			SetStatus("The objective target is not ready.");
 
 			return;
 		}
 
+		if (!TeleportNearTarget(Player, TargetPosition))
+		{
+			NextActionTick = Now + 500;
+			SetStatus("Could not teleport to the objective.");
+
+			return;
+		}
+
+		RepositionAttempts = 0;
 		PendingInteract = true;
 		NextActionTick = Now + DelayMs;
-		QuestStatus = "Teleported. Waiting before interaction...";
+		SetStatus("Teleported. Waiting before interaction...");
 	}
 
 	bool Setup()

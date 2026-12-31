@@ -11,5 +11,6 @@ namespace Cheat
 	void BeforeFrame();
 	void OnFrame();
 
+	bool EnsureInitialized();
 	bool Setup();
 }

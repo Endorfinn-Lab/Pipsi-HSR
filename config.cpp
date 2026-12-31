@@ -4,6 +4,8 @@
 
 namespace Config
 {
+	static bool ConfigLoaded = false;
+
 	static void SaveConfig()
 	{
 		HANDLE hFile = CreateFileW(L"config.cfg", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -83,7 +85,12 @@ namespace Config
 
 	bool Setup()
 	{
-		LoadConfig();
+		if (!ConfigLoaded)
+		{
+			ConfigLoaded = true;
+			LoadConfig();
+			PipsiLog("Config loaded.");
+		}
 
 		HMODULE hNtdll = GetModuleHandleW(L"ntdll.dll");
 

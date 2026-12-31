@@ -124,6 +124,12 @@ New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 $SdkView = Join-Path $BuildDir "sdk"
 Prepare-SdkView (Join-Path $SdkView "unitysdk")
 
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "Patch-SDK.ps1") -SdkRoot (Join-Path $SdkView "unitysdk")
+
+if ($LASTEXITCODE -ne 0) {
+    throw "Failed to apply the SDK object-layout compatibility patch."
+}
+
 $DllSources = Get-ChildItem -LiteralPath $ProjectDir -Filter "*.cpp" |
     Where-Object { $_.Name -ne "launcher.cpp" } |
     ForEach-Object { $_.FullName }
@@ -227,6 +233,8 @@ if (Test-Path -LiteralPath $VersionHeader) {
     "Keep launcher.exe and Pipsi-HSR.dll in the same folder."
     "Close StarRail.exe before running the launcher."
     "Press INSERT in game to open the cheat menu."
+    "If the game requires administrator rights, run launcher.exe as administrator."
+    "Diagnostics: %TEMP%\Pipsi-HSR.log"
 ) | Set-Content -LiteralPath (Join-Path $OutputDir "README.txt") -Encoding Ascii
 
 Write-Host ""

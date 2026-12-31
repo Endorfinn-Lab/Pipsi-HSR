@@ -69,7 +69,7 @@ namespace Menu
 
 	static void OnFrame()
 	{
-		if (hIl2Cpp)
+		if (Cheat::EnsureInitialized())
 		{
 			if (Input::IsKeyToggled(Options.MenuKey))
 			{

@@ -5,6 +5,6 @@ namespace AutoLoot
 {
 	void Menu();
 	void BeforeFrame();
-	void OnFrame();
+	void Update();
 	bool Setup();
 }

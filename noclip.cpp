@@ -2,77 +2,32 @@
 
 #include "noclip.h"
 
+#include <cmath>
+
 namespace Noclip
 {
-	static void OnUpdate(UnityEngine::Transform* PlayerTransform)
+	static HOOK SetPositionAndRotationHook = {};
+	static bool HasTargetPosition = false;
+	static UnityEngine::Vector3 TargetPosition = {};
+	static thread_local bool ApplyingPosition = false;
+
+	static bool IsActive()
 	{
-		UnityEngine::Vector3 Position = PlayerTransform->get_position();
-		UnityEngine::Vector3 Direction = {};
+		return Options.Noclip && Input::GetKeyStateValue(Options.NoclipKey, Options.NoclipKeyHeld);
+	}
 
-		if (Options.NoclipUseCameraDirection)
+	static bool IsGameForeground()
+	{
+		HWND ForegroundWindow = GetForegroundWindow();
+
+		if (!ForegroundWindow)
 		{
-			UnityEngine::Camera* Camera = UnityEngine::Camera::get_main();
-
-			if (Camera)
-			{
-				UnityEngine::Transform* CameraTransform = Camera->get_transform();
-
-				if (CameraTransform)
-				{
-					if (Input::IsKeyHeld('W'))
-					{
-						Direction += CameraTransform->get_forward();
-					}
-
-					if (Input::IsKeyHeld('S'))
-					{
-						Direction -= CameraTransform->get_forward();
-					}
-
-					if (Input::IsKeyHeld('A'))
-					{
-						Direction -= CameraTransform->get_right();
-					}
-
-					if (Input::IsKeyHeld('D'))
-					{
-						Direction += CameraTransform->get_right();
-					}
-				}
-			}
-		}
-		else
-		{
-			if (Input::IsKeyHeld('W') ||
-				Input::IsKeyHeld('S') ||
-				Input::IsKeyHeld('A') ||
-				Input::IsKeyHeld('D'))
-			{
-				Direction += PlayerTransform->get_forward();
-			}
+			return false;
 		}
 
-		if (Input::IsKeyHeld(VK_SPACE))
-		{
-			Direction += PlayerTransform->get_up();
-		}
-
-		if (Input::IsKeyHeld(VK_CONTROL))
-		{
-			Direction -= PlayerTransform->get_up();
-		}
-
-		if (Direction.x != 0.0f || Direction.y != 0.0f || Direction.z != 0.0f)
-		{
-			float Speed = Options.NoclipSpeed;
-
-			if (Input::IsKeyHeld(VK_SHIFT))
-			{
-				Speed *= 3.0f;
-			}
-
-			PlayerTransform->set_position(Position + Direction * Speed * UnityEngine::Time::get_deltaTime());
-		}
+		DWORD ProcessID = 0;
+		GetWindowThreadProcessId(ForegroundWindow, &ProcessID);
+		return ProcessID == GetCurrentProcessId();
 	}
 
 	static bool IsAdventurePhaseAndPlayerCanMove()
@@ -84,7 +39,7 @@ namespace Noclip
 			return FALSE;
 		}
 
-		if ((*GamePhaseManager)->_CurrentGamePhaseType_k__BackingField != RPG::Client::GamePhaseType::Adventure)
+		if ((*GamePhaseManager)->get_CurrentGamePhaseType() != RPG::Client::GamePhaseType::Adventure)
 		{
 			return FALSE;
 		}
@@ -103,7 +58,14 @@ namespace Noclip
 			return FALSE;
 		}
 
-		if (GamePlayLockModule->IsLockBy(RPG::Client::LockSource::TaskLockPlayerControl))
+		if (GamePlayLockModule->IsLockBy(RPG::Client::LockSource::TaskLockPlayerControl) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::TaskLockAll) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::UI) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::UIWithoutSound) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::PauseGame) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::PropInteract) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::FullScreenLock) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::Teleport))
 		{
 			return FALSE;
 		}
@@ -111,60 +73,113 @@ namespace Noclip
 		return TRUE;
 	}
 
-	static HOOK SetPositionAndRotationHook = {};
+	static bool GetLocalPlayerTransform(UnityEngine::Transform** OutTransform)
+	{
+		if (!OutTransform)
+		{
+			return false;
+		}
+
+		*OutTransform = NULL;
+
+		RPG::GameCore::GameEntity* LocalPlayer = RPG::GameCore::AdventureStatic::GetLocalPlayer();
+
+		if (!LocalPlayer)
+		{
+			return false;
+		}
+
+		UnityEngine::GameObject* UnityGO = LocalPlayer->get_UnityGO();
+
+		if (!UnityGO)
+		{
+			return false;
+		}
+
+		*OutTransform = UnityGO->get_transform();
+		return *OutTransform != NULL;
+	}
+
+	static UnityEngine::Vector3 GetMoveDirection(UnityEngine::Transform* PlayerTransform)
+	{
+		UnityEngine::Transform* ReferenceTransform = PlayerTransform;
+
+		if (Options.NoclipUseCameraDirection)
+		{
+			UnityEngine::Camera* Camera = UnityEngine::Camera::get_main();
+
+			if (Camera && Camera->get_transform())
+			{
+				ReferenceTransform = Camera->get_transform();
+			}
+		}
+
+		UnityEngine::Vector3 Direction = {};
+
+		if (Input::IsKeyHeld('W'))
+		{
+			Direction += ReferenceTransform->get_forward();
+		}
+
+		if (Input::IsKeyHeld('S'))
+		{
+			Direction -= ReferenceTransform->get_forward();
+		}
+
+		if (Input::IsKeyHeld('A'))
+		{
+			Direction -= ReferenceTransform->get_right();
+		}
+
+		if (Input::IsKeyHeld('D'))
+		{
+			Direction += ReferenceTransform->get_right();
+		}
+
+		if (Input::IsKeyHeld(VK_SPACE))
+		{
+			Direction += ReferenceTransform->get_up();
+		}
+
+		if (Input::IsKeyHeld(VK_CONTROL))
+		{
+			Direction -= ReferenceTransform->get_up();
+		}
+
+		float LengthSquared = Direction.x * Direction.x + Direction.y * Direction.y + Direction.z * Direction.z;
+
+		if (LengthSquared > 0.0001f)
+		{
+			float Scale = 1.0f / std::sqrt(LengthSquared);
+			Direction.x *= Scale;
+			Direction.y *= Scale;
+			Direction.z *= Scale;
+		}
+
+		return Direction;
+	}
+
+	static void MovePlayerTo(UnityEngine::Transform* PlayerTransform, const UnityEngine::Vector3& Position)
+	{
+		ApplyingPosition = true;
+		PlayerTransform->set_position(Position);
+		ApplyingPosition = false;
+	}
 
 	static System::Void SetPositionAndRotationDetour(UnityEngine::Transform* _this, UnityEngine::Vector3 position, UnityEngine::Quaternion rotation)
 	{
-		if (Options.Noclip && Input::GetKeyStateValue(Options.NoclipKey, Options.NoclipKeyHeld))
+		if (!ApplyingPosition && IsActive())
 		{
-			RPG::GameCore::GameEntity* LocalPlayer = RPG::GameCore::AdventureStatic::GetLocalPlayer();
+			UnityEngine::Transform* PlayerTransform = NULL;
 
-			if (LocalPlayer)
+			if (GetLocalPlayerTransform(&PlayerTransform) && _this == PlayerTransform &&
+				IsGameForeground() && IsAdventurePhaseAndPlayerCanMove())
 			{
-				UnityEngine::GameObject* UnityGO = LocalPlayer->get_UnityGO();
-
-				if (UnityGO)
-				{
-					if (_this == UnityGO->get_transform())
-					{
-						if (IsAdventurePhaseAndPlayerCanMove())
-						{
-							return;
-						}
-					}
-				}
+				return;
 			}
 		}
 
 		return CALL_ORIGINAL(SetPositionAndRotationHook, SetPositionAndRotationDetour, _this, position, rotation);
-	}
-
-	static HOOK TickHook = {};
-
-	static System::Void TickDetour(RPG::GameCore::GameEntity* _this, System::Single fElapsedTimeInSec)
-	{
-		if (Options.Noclip && Input::GetKeyStateValue(Options.NoclipKey, Options.NoclipKeyHeld))
-		{
-			if (_this == RPG::GameCore::AdventureStatic::GetLocalPlayer())
-			{
-				UnityEngine::GameObject* UnityGO = _this->get_UnityGO();
-
-				if (UnityGO)
-				{
-					UnityEngine::Transform* Transform = UnityGO->get_transform();
-
-					if (Transform)
-					{
-						if (IsAdventurePhaseAndPlayerCanMove())
-						{
-							OnUpdate(Transform);
-						}
-					}
-				}
-			}
-		}
-
-		return CALL_ORIGINAL(TickHook, TickDetour, _this, fElapsedTimeInSec);
 	}
 
 	void Menu()
@@ -179,6 +194,7 @@ namespace Noclip
 
 			ImGui::SliderFloat("Speed", &Options.NoclipSpeed, 0.f, 100.f, "%.1f");
 			ImGui::Checkbox("Use Camera Direction", &Options.NoclipUseCameraDirection);
+			ImGui::TextDisabled("WASD move, Space/Ctrl up/down, Shift boost.");
 
 			ImGui::Unindent();
 		}
@@ -190,18 +206,64 @@ namespace Noclip
 	{
 	}
 
-	void OnFrame()
+	void Update()
 	{
+		UnityEngine::Transform* PlayerTransform = NULL;
+
+		if (!IsActive() || !IsGameForeground() || !IsAdventurePhaseAndPlayerCanMove() || !GetLocalPlayerTransform(&PlayerTransform))
+		{
+			HasTargetPosition = false;
+			return;
+		}
+
+		if (!HasTargetPosition)
+		{
+			TargetPosition = PlayerTransform->get_position();
+			HasTargetPosition = true;
+		}
+
+		UnityEngine::Vector3 Direction = GetMoveDirection(PlayerTransform);
+
+		if (Direction.x != 0.0f || Direction.y != 0.0f || Direction.z != 0.0f)
+		{
+			float Speed = Options.NoclipSpeed;
+
+			if (Speed < 0.0f)
+			{
+				Speed = 0.0f;
+			}
+			else if (Speed > 100.0f)
+			{
+				Speed = 100.0f;
+			}
+
+			if (Input::IsKeyHeld(VK_SHIFT))
+			{
+				Speed *= 3.0f;
+			}
+
+			float DeltaTime = UnityEngine::Time::get_unscaledDeltaTime();
+
+			if (DeltaTime < 0.0f)
+			{
+				DeltaTime = 0.0f;
+			}
+			else if (DeltaTime > 0.1f)
+			{
+				DeltaTime = 0.1f;
+			}
+
+			TargetPosition += Direction * (Speed * DeltaTime);
+		}
+
+		// Re-assert the position every frame, even while idle, so gravity and
+		// the game's own movement code cannot pull the player out of noclip.
+		MovePlayerTo(PlayerTransform, TargetPosition);
 	}
 
 	bool Setup()
 	{
 		if (!IsHookActive(&SetPositionAndRotationHook) && !CreateHook(&SetPositionAndRotationHook, (PBYTE)hIl2Cpp + UNITYENGINE_TRANSFORM_SETPOSITIONANDROTATION_OFFSET, SetPositionAndRotationDetour, TRUE))
-		{
-			return FALSE;
-		}
-
-		if (!IsHookActive(&TickHook) && !CreateHook(&TickHook, (PBYTE)hIl2Cpp + RPG_GAMECORE_GAMEENTITY_TICK_OFFSET, TickDetour, TRUE))
 		{
 			return FALSE;
 		}
