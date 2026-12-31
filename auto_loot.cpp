@@ -4,8 +4,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cwchar>
 #include <vector>
 
+#include "unitysdk/RPG/Client/MapPropDef.h"
 #include "unitysdk/RPG/Client/DialogueManager.h"
 #include "unitysdk/RPG/Client/GlobalVars.h"
 #include "unitysdk/RPG/Client/LockSource.h"
@@ -13,9 +15,14 @@
 #include "unitysdk/RPG/Client/TalkModule.h"
 #include "unitysdk/RPG/GameCore/AdventureStatic.h"
 #include "unitysdk/RPG/GameCore/ColliderTriggerComponent.h"
+#include "unitysdk/RPG/GameCore/DynamicString.h"
 #include "unitysdk/RPG/GameCore/EntityManager.h"
 #include "unitysdk/RPG/GameCore/GameWorld.h"
+#include "unitysdk/RPG/GameCore/HoyoTag.h"
+#include "unitysdk/RPG/GameCore/HoyoTagContainer.h"
+#include "unitysdk/RPG/GameCore/PropButtonConfig.h"
 #include "unitysdk/RPG/GameCore/PropComponent.h"
+#include "unitysdk/RPG/GameCore/PropConfig.h"
 #include "unitysdk/RPG/GameCore/PropInteractionTrigger.h"
 #include "unitysdk/RPG/GameCore/PropRow.h"
 #include "unitysdk/RPG/GameCore/PropState.h"
@@ -333,70 +340,183 @@ namespace AutoLoot
 		return !Title.IsEmpty();
 	}
 
-	static bool IsExcludedCollectibleType(RPG::GameCore::PropType Type)
+	enum class CollectibleKind
 	{
-		switch (Type)
+		None,
+		OrigamiBird,
+		Nymph,
+		Reading,
+		Sticker,
+	};
+
+	static bool WideContains(System::String* String, const wchar_t* Needle)
+	{
+		if (!String || String->m_stringLength <= 0 || !Needle)
 		{
-		case RPG::GameCore::PropType::PROP_NONE:
-		case RPG::GameCore::PropType::PROP_SUMMON:
-		case RPG::GameCore::PropType::PROP_SPRING:
-		case RPG::GameCore::PropType::PROP_PLATFORM:
-		case RPG::GameCore::PropType::PROP_MATERIAL_ZONE:
-		case RPG::GameCore::PropType::PROP_COCOON:
-		case RPG::GameCore::PropType::PROP_MAPPINGINFO:
-		case RPG::GameCore::PropType::PROP_ELEVATOR:
-		case RPG::GameCore::PropType::PROP_LIGHT:
-		case RPG::GameCore::PropType::PROP_ROGUE_DOOR:
-		case RPG::GameCore::PropType::PROP_ROGUE_OBJECT:
-		case RPG::GameCore::PropType::PROP_ROGUE_CHEST:
-		case RPG::GameCore::PropType::PROP_TELEVISION:
-		case RPG::GameCore::PropType::PROP_ROGUE_HIDDEN_DOOR:
-		case RPG::GameCore::PropType::PROP_PERSPECTIVE_WALL:
-		case RPG::GameCore::PropType::PROP_MAZE_PUZZLE:
-		case RPG::GameCore::PropType::PROP_MAZE_DECAL:
-		case RPG::GameCore::PropType::PROP_ROGUE_REWARD_OBJECT:
-		case RPG::GameCore::PropType::PROP_MAP_ROTATION_CHARGER:
-		case RPG::GameCore::PropType::PROP_MAP_ROTATION_VOLUME:
-		case RPG::GameCore::PropType::PROP_MAP_ROTATION_SWITCHER:
-		case RPG::GameCore::PropType::PROP_TIMELINE_CONTROL:
-		case RPG::GameCore::PropType::PROP_MAZE_JIGSAW:
-			return true;
-		default:
 			return false;
 		}
+
+		return wcsstr(&String->m_firstChar, Needle) != NULL;
 	}
 
-	static bool IsOtherCollectible(RPG::GameCore::PropComponent* Prop)
+	static bool WideEquals(System::String* String, const wchar_t* Literal)
 	{
-		if (!Prop)
+		if (!String || !Literal)
 		{
 			return false;
 		}
 
-		RPG::GameCore::PropType Type = Prop->get_PropType();
+		size_t Length = wcslen(Literal);
+		return String->m_stringLength == (int)Length && wmemcmp(&String->m_firstChar, Literal, Length) == 0;
+	}
 
-		if (Type == RPG::GameCore::PropType::PROP_TREASURE_CHEST || IsExcludedCollectibleType(Type))
+	static bool GetInteractButton(RPG::GameCore::PropConfig* Config, System::String** OutIcon, System::String** OutText)
+	{
+		if (!Config || !Config->PropButtonConfigs)
 		{
 			return false;
 		}
 
-		// RewardCallback is the strongest indicator for collectibles and
-		// readable reward props. Do not also require an interaction trigger:
-		// many interactables only create that trigger when the player is near,
-		// so requiring it during the range scan hides them from Auto Loot.
-		if (Prop->_RewardCallback)
+		for (size_t i = 0; i < Config->PropButtonConfigs->max_length; ++i)
 		{
-			return true;
-		}
+			RPG::GameCore::PropButtonConfig* Button = Config->PropButtonConfigs->vector[i];
 
-		// Fallback for ordinary readable/collectible props whose reward is
-		// driven by their interaction task instead of a reward callback.
-		if (Type == RPG::GameCore::PropType::PROP_ORDINARY && HasInteractionTrigger(Prop))
-		{
+			if (!Button || !WideEquals(Button->ID, L"Interact"))
+			{
+				continue;
+			}
+
+			*OutIcon = Button->ButtonIcon ? Button->ButtonIcon->Value : NULL;
+			*OutText = Button->ButtonText ? Button->ButtonText->Value : NULL;
 			return true;
 		}
 
 		return false;
+	}
+
+	static CollectibleKind ClassifyCollectible(RPG::GameCore::PropComponent* Prop)
+	{
+		if (!Prop)
+		{
+			return CollectibleKind::None;
+		}
+
+		RPG::GameCore::PropType Type = Prop->get_PropType();
+
+		// In HSR 4.x, books, Origami Birds and Nymphs live in PROP_LIGHT;
+		// PROP_ORDINARY is dominated by doors/switches/quest mechanisms.
+		if (Type != RPG::GameCore::PropType::PROP_LIGHT && Type != RPG::GameCore::PropType::PROP_ORDINARY)
+		{
+			return CollectibleKind::None;
+		}
+
+		RPG::Client::MapPropDef* MapPropDef = Prop->get_MapPropDef();
+		RPG::GameCore::PropConfig* Config = Prop->get_JsonConfig();
+
+		if (!Config && MapPropDef)
+		{
+			Config = MapPropDef->get_PropConfigData();
+		}
+
+		if (!Config)
+		{
+			return CollectibleKind::None;
+		}
+
+		if (Config->TagContainer && Config->TagContainer->List)
+		{
+			for (size_t i = 0; i < Config->TagContainer->List->max_length; ++i)
+			{
+				RPG::GameCore::HoyoTag* Tag = Config->TagContainer->List->vector[i];
+
+				if (Tag && (WideContains(Tag->Tag, L"Prop.FloorUsage.Door") ||
+					WideContains(Tag->Tag, L"Prop.FloorUsage.Destructible")))
+				{
+					return CollectibleKind::None;
+				}
+			}
+		}
+
+		System::String* Icon = NULL;
+		System::String* Text = NULL;
+
+		if (GetInteractButton(Config, &Icon, &Text))
+		{
+			// TriggerProp is the generic doors/gates/switches/quest-prop button.
+			if (WideContains(Icon, L"TriggerProp"))
+			{
+				return CollectibleKind::None;
+			}
+
+			if (WideContains(Icon, L"OrigamiBirdIcon"))
+			{
+				return CollectibleKind::OrigamiBird;
+			}
+
+			if (WideContains(Icon, L"SpecimenIcon") && WideContains(Text, L"PropInteractTitle_1"))
+			{
+				return CollectibleKind::Nymph;
+			}
+
+			if (WideContains(Icon, L"PickUpIcon") && WideContains(Text, L"PropInteractTitle_3"))
+			{
+				return CollectibleKind::Reading;
+			}
+
+			if (WideContains(Icon, L"StickerIcon"))
+			{
+				return CollectibleKind::Sticker;
+			}
+		}
+
+		System::String* GraphPath = MapPropDef ? MapPropDef->GetRealLevelGraphPath() : NULL;
+
+		if (!GraphPath && MapPropDef)
+		{
+			GraphPath = MapPropDef->get_LevelGraphPath();
+		}
+
+		if (!GraphPath)
+		{
+			GraphPath = Config->DefaultLevelGraphPath;
+		}
+
+		if (WideContains(GraphPath, L"PickupReadings"))
+		{
+			return CollectibleKind::Reading;
+		}
+
+		if (WideContains(GraphPath, L"OrigamiBird"))
+		{
+			return CollectibleKind::OrigamiBird;
+		}
+
+		if (WideContains(GraphPath, L"CollectSample"))
+		{
+			return CollectibleKind::Nymph;
+		}
+
+		return CollectibleKind::None;
+	}
+
+	static bool IsOtherCollectible(RPG::GameCore::PropComponent* Prop)
+	{
+		if (!Prop || ClassifyCollectible(Prop) == CollectibleKind::None)
+		{
+			return false;
+		}
+
+		RPG::GameCore::PropState State = Prop->get_PropState();
+
+		if (State == RPG::GameCore::PropState::EventOpen ||
+			State == RPG::GameCore::PropState::Open ||
+			State == RPG::GameCore::PropState::Hidden ||
+			State == RPG::GameCore::PropState::ChestUsed)
+		{
+			return false;
+		}
+
+		return true;
 	}
 
 	static bool IsEligibleProp(RPG::GameCore::PropComponent* Prop)
@@ -434,12 +554,7 @@ namespace AutoLoot
 			return false;
 		}
 
-		if (Entity->_EntityType == RPG::GameCore::EntityType::Prop)
-		{
-			return true;
-		}
-
-		return Options.AutoLootOtherCollectibles && Entity->_EntityType == RPG::GameCore::EntityType::PuzzleGameObjectProp;
+		return Entity->_EntityType == RPG::GameCore::EntityType::Prop;
 	}
 
 	static RPG::GameCore::PropComponent* GetEntityProp(RPG::GameCore::GameEntity* Entity)

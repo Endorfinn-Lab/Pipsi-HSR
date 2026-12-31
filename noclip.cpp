@@ -187,6 +187,15 @@ namespace Noclip
 		ImGui::BeginGroupPanel("Noclip");
 
 		ImGui::Checkbox("Enable", &Options.Noclip);
+		ImGui::SameLine();
+		ImGui::Hotkey("##NoclipHotkey", &Options.NoclipKey, &Options.NoclipKeyHeld);
+		ImGui::SameLine();
+		ImGui::TextDisabled("(?)");
+
+		if (ImGui::IsItemHovered())
+		{
+			ImGui::SetTooltip("Enable the checkbox, then toggle Noclip with the bound key. Set the key to NONE to stay active whenever enabled.");
+		}
 
 		if (Options.Noclip)
 		{

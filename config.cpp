@@ -29,8 +29,37 @@ namespace Config
 			return;
 		}
 
-		if (ReadFile(hFile, &Options, sizeof(Options), NULL, NULL))
+		LARGE_INTEGER FileSize = {};
+		DWORD ReadSize = 0;
+		DWORD BytesRead = 0;
+
+		if (GetFileSizeEx(hFile, &FileSize) && FileSize.QuadPart > 0)
 		{
+			ReadSize = (DWORD)(FileSize.QuadPart < (LONGLONG)sizeof(Options) ? FileSize.QuadPart : (LONGLONG)sizeof(Options));
+
+			if (ReadFile(hFile, &Options, ReadSize, &BytesRead, NULL) && BytesRead > 0)
+			{
+				if (ReadSize < sizeof(Options))
+				{
+					// Config from an older build: keep its known prefix and use new
+					// default values for appended options. The previous config did
+					// not enable custom scaling, so migrate to the larger default.
+					Options.MenuCustomScale = TRUE;
+					Options.MenuCustomScaleValue = 1.5f;
+
+					if (Options.NoclipKey == 0)
+					{
+						Options.NoclipKey = VK_F8;
+						Options.NoclipKeyHeld = FALSE;
+					}
+
+					PipsiLog("Config loaded (legacy %lu bytes); new defaults applied.", BytesRead);
+				}
+				else
+				{
+					PipsiLog("Config loaded.");
+				}
+			}
 		}
 
 		CloseHandle(hFile);
@@ -89,7 +118,6 @@ namespace Config
 		{
 			ConfigLoaded = true;
 			LoadConfig();
-			PipsiLog("Config loaded.");
 		}
 
 		HMODULE hNtdll = GetModuleHandleW(L"ntdll.dll");

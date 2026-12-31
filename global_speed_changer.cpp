@@ -3,6 +3,14 @@
 #include "global_speed_changer.h"
 
 #include <atomic>
+#include <cmath>
+
+#include "unitysdk/RPG/Client/DialogueManager.h"
+#include "unitysdk/RPG/Client/GamePhaseManager.h"
+#include "unitysdk/RPG/Client/GlobalVars.h"
+#include "unitysdk/RPG/Client/LockSource.h"
+#include "unitysdk/RPG/Client/ModuleManager.h"
+#include "unitysdk/RPG/Client/TalkModule.h"
 
 namespace GlobalSpeedChanger
 {
@@ -11,37 +19,66 @@ namespace GlobalSpeedChanger
 	static std::atomic<bool> AppliedByUs = false;
 	static thread_local bool InternalTimeScaleChange = false;
 
-	static bool IsBattlePhase(RPG::Client::GamePhaseType Phase)
+	static bool IsAdventurePhase()
 	{
-		switch (Phase)
-		{
-		case RPG::Client::GamePhaseType::BattleLineup:
-		case RPG::Client::GamePhaseType::BattleLineupV2:
-		case RPG::Client::GamePhaseType::QABattleLineup:
-		case RPG::Client::GamePhaseType::Battle:
-		case RPG::Client::GamePhaseType::BattleNew:
-		case RPG::Client::GamePhaseType::Replay:
-			return true;
-		default:
-			return false;
-		}
+		RPG::Client::GamePhaseManager** GamePhaseManager = RPG::Client::GlobalVars::StaticGet_s_GamePhaseManager();
+		return GamePhaseManager && *GamePhaseManager &&
+			(*GamePhaseManager)->get_CurrentGamePhaseType() == RPG::Client::GamePhaseType::Adventure;
 	}
 
-	static bool ShouldApply()
+	static bool IsGameForeground()
 	{
-		if (!Options.GlobalSpeedChanger || !Input::GetKeyStateValue(Options.GlobalSpeedChangerKey, Options.GlobalSpeedChangerKeyHeld))
+		HWND ForegroundWindow = GetForegroundWindow();
+
+		if (!ForegroundWindow)
 		{
 			return false;
 		}
 
-		RPG::Client::GamePhaseManager** GamePhaseManager = RPG::Client::GlobalVars::StaticGet_s_GamePhaseManager();
+		DWORD ProcessID = 0;
+		GetWindowThreadProcessId(ForegroundWindow, &ProcessID);
+		return ProcessID == GetCurrentProcessId();
+	}
 
-		if (!GamePhaseManager || !*GamePhaseManager)
+	static bool IsDialogueOrPerformanceOpen()
+	{
+		RPG::Client::DialogueManager** DialogueManager = RPG::Client::GlobalVars::StaticGet_s_DialogueManager();
+
+		if (DialogueManager && *DialogueManager &&
+			((*DialogueManager)->get_IsInDialog() || (*DialogueManager)->get_IsInPerformance()))
+		{
+			return true;
+		}
+
+		RPG::Client::ModuleManager** ModuleManager = RPG::Client::GlobalVars::StaticGet_s_ModuleManager();
+
+		if (ModuleManager && *ModuleManager && (*ModuleManager)->TalkModule)
+		{
+			return (*ModuleManager)->TalkModule->get_IsWaitingChoice();
+		}
+
+		return false;
+	}
+
+	static bool IsPlayerControlLocked()
+	{
+		RPG::Client::ModuleManager** ModuleManager = RPG::Client::GlobalVars::StaticGet_s_ModuleManager();
+
+		if (!ModuleManager || !*ModuleManager || !(*ModuleManager)->GamePlayLockModule)
 		{
 			return false;
 		}
 
-		return !IsBattlePhase((*GamePhaseManager)->get_CurrentGamePhaseType());
+		RPG::Client::GamePlayLockModule* GamePlayLockModule = (*ModuleManager)->GamePlayLockModule;
+
+		return GamePlayLockModule->IsLockBy(RPG::Client::LockSource::TaskLockPlayerControl) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::TaskLockAll) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::UI) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::UIWithoutSound) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::PauseGame) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::PropInteract) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::FullScreenLock) ||
+			GamePlayLockModule->IsLockBy(RPG::Client::LockSource::Teleport);
 	}
 
 	static float GetDesiredSpeed()
@@ -58,6 +95,33 @@ namespace GlobalSpeedChanger
 		}
 
 		return Speed;
+	}
+
+	static bool ShouldApply()
+	{
+		if (!Options.GlobalSpeedChanger || !Input::GetKeyStateValue(Options.GlobalSpeedChangerKey, Options.GlobalSpeedChangerKeyHeld))
+		{
+			return false;
+		}
+
+		// Adventure only. Combat is handled by Battle Speed Changer; other
+		// phases (login, loading, cutscene players) keep their own clocks.
+		if (!IsAdventurePhase() || !IsGameForeground() || IsDialogueOrPerformanceOpen() || IsPlayerControlLocked())
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	bool IsSimulationSpeedActive()
+	{
+		return ShouldApply();
+	}
+
+	float GetSimulationSpeedValue()
+	{
+		return GetDesiredSpeed();
 	}
 
 	static void SetTimeScaleInternal(float Value)
@@ -100,7 +164,8 @@ namespace GlobalSpeedChanger
 			ImGui::Indent();
 
 			ImGui::SliderFloat("Speed", &Options.GlobalSpeedChangerValue, 0.1f, 50.0f, "%.1f");
-			ImGui::TextDisabled("Applies outside battle. Use Battle Speed Changer in combat.");
+			ImGui::TextDisabled("Adventure only: speeds walking, world simulation and Unity-scaled UI/animations.");
+			ImGui::TextDisabled("Real-time HUD and the overlay stay at normal speed. Use Battle Speed Changer in combat.");
 
 			ImGui::Unindent();
 		}
@@ -114,21 +179,16 @@ namespace GlobalSpeedChanger
 
 	void Update()
 	{
-		// Applying here keeps the feature working even if the game's OnUpdate
-		// hook target is unavailable. The set_timeScale detour additionally
-		// prevents the game from overwriting our value during normal updates.
+		// Time.timeScale keeps Unity-scaled visuals and UI responsive while
+		// the adventure simulation speed is applied through the existing
+		// GlobalVars::get_s_SimulationSpeed hook (see BattleSpeedChanger),
+		// which is the actual lever for overworld walking/movement speed.
 		if (ShouldApply())
 		{
 			float Speed = GetDesiredSpeed();
 			float Current = UnityEngine::Time::get_timeScale();
-			float Difference = Current - Speed;
 
-			if (Difference < 0.0f)
-			{
-				Difference = -Difference;
-			}
-
-			if (Difference > 0.001f)
+			if (std::fabs(Current - Speed) > 0.001f)
 			{
 				SetTimeScaleInternal(Speed);
 			}

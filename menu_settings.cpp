@@ -33,7 +33,7 @@ namespace MenuSettings
 
 	void BeforeFrame()
 	{
-		float Scale = Options.MenuCustomScale ? Options.MenuCustomScaleValue : 1.0f;
+		float Scale = Options.MenuCustomScale ? Options.MenuCustomScaleValue : 1.5f;
 
 		ImGuiStyle& Style = ImGui::GetStyle();
 

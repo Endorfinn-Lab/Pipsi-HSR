@@ -1,10 +1,11 @@
 #pragma once
 #include <windows.h>
 
-namespace AutoQuest
+namespace DialogueTools
 {
 	void Menu();
 	void BeforeFrame();
+	void OnFrame();
 	void Update();
 	bool Setup();
 }

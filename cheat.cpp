@@ -4,14 +4,18 @@
 
 /* Adventure */
 #include "auto_loot.h"
-#include "auto_quest.h"
+#include "dialogue_tools.h"
 #include "dumb_enemies.h"
+#include "infinite_technique.h"
+#include "marked_quest.h"
 #include "noclip.h"
 #include "peeking.h"
 #include "phone_chat.h"
 #include "skip_cutscene.h"
+#include "vacuum_monster.h"
 
 /* Battle */
+#include "auto_battle.h"
 #include "battle_speed_changer.h"
 #include "crit_indicator.h"
 
@@ -75,8 +79,12 @@ namespace Cheat
 		// Present callback belongs to the render thread, where mutating Unity
 		// transforms, cameras and Time values is unsafe.
 		AutoLoot::Update();
-		AutoQuest::Update();
+		DialogueTools::Update();
+		MarkedQuest::Update();
+		InfiniteTechnique::Update();
 		Noclip::Update();
+		VacuumMonster::Update();
+		AutoBattle::Update();
 		HideUi::Update();
 		FpsUnlocker::Update();
 		GlobalSpeedChanger::Update();
@@ -88,14 +96,18 @@ namespace Cheat
 
 		/* Adventure */
 		Ready &= AutoLoot::Setup() != FALSE;
-		Ready &= AutoQuest::Setup() != FALSE;
+		Ready &= DialogueTools::Setup() != FALSE;
 		Ready &= DumbEnemies::Setup() != FALSE;
+		Ready &= InfiniteTechnique::Setup() != FALSE;
+		Ready &= MarkedQuest::Setup() != FALSE;
 		Ready &= Noclip::Setup() != FALSE;
 		Ready &= Peeking::Setup() != FALSE;
 		Ready &= PhoneChat::Setup() != FALSE;
 		Ready &= SkipCutscene::Setup() != FALSE;
+		Ready &= VacuumMonster::Setup() != FALSE;
 
 		/* Battle */
+		Ready &= AutoBattle::Setup() != FALSE;
 		Ready &= BattleSpeedChanger::Setup() != FALSE;
 		CritIndicator::Setup();
 
@@ -220,18 +232,23 @@ namespace Cheat
 	void MenuAdventure()
 	{
 		AutoLoot::Menu();
-		AutoQuest::Menu();
+		DialogueTools::Menu();
+		MarkedQuest::Menu();
+		InfiniteTechnique::Menu();
 		DumbEnemies::Menu();
 		Noclip::Menu();
 		Peeking::Menu();
 		PhoneChat::Menu();
 		SkipCutscene::Menu();
+		VacuumMonster::Menu();
+		GlobalSpeedChanger::Menu();
 	}
 
 	void MenuBattle()
 	{
 		BattleSpeedChanger::Menu();
 		CritIndicator::Menu();
+		AutoBattle::Menu();
 	}
 
 	void MenuVisuals()
@@ -246,7 +263,6 @@ namespace Cheat
 	{
 		Config::Menu();
 		FpsUnlocker::Menu();
-		GlobalSpeedChanger::Menu();
 		MenuSettings::Menu();
 		VersionInfo::Menu();
 	}
@@ -255,14 +271,18 @@ namespace Cheat
 	{
 		/* Adventure */
 		AutoLoot::BeforeFrame();
-		AutoQuest::BeforeFrame();
+		DialogueTools::BeforeFrame();
 		DumbEnemies::BeforeFrame();
+		InfiniteTechnique::BeforeFrame();
+		MarkedQuest::BeforeFrame();
 		Noclip::BeforeFrame();
 		Peeking::BeforeFrame();
 		PhoneChat::BeforeFrame();
 		SkipCutscene::BeforeFrame();
+		VacuumMonster::BeforeFrame();
 
 		/* Battle */
+		AutoBattle::BeforeFrame();
 		BattleSpeedChanger::BeforeFrame();
 		CritIndicator::BeforeFrame();
 
@@ -288,12 +308,17 @@ namespace Cheat
 		}
 
 		/* Adventure */
+		DialogueTools::OnFrame();
 		DumbEnemies::OnFrame();
+		InfiniteTechnique::OnFrame();
+		MarkedQuest::OnFrame();
 		Peeking::OnFrame();
 		PhoneChat::OnFrame();
 		SkipCutscene::OnFrame();
+		VacuumMonster::OnFrame();
 
 		/* Battle */
+		AutoBattle::OnFrame();
 		BattleSpeedChanger::OnFrame();
 		CritIndicator::OnFrame();
 

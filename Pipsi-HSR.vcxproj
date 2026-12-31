@@ -173,9 +173,13 @@
     <ClInclude Include="peeking.h" />
     <ClInclude Include="skip_cutscene.h" />
     <ClInclude Include="phone_chat.h" />
-    <ClInclude Include="auto_loot.h" />
-    <ClInclude Include="auto_quest.h" />
-    <ClInclude Include="sdk_version.h" />
+		<ClInclude Include="auto_loot.h" />
+		<ClInclude Include="auto_battle.h" />
+		<ClInclude Include="dialogue_tools.h" />
+		<ClInclude Include="infinite_technique.h" />
+		<ClInclude Include="marked_quest.h" />
+		<ClInclude Include="vacuum_monster.h" />
+		<ClInclude Include="sdk_version.h" />
     <ClInclude Include="version_info.h" />
   </ItemGroup>
   <ItemGroup>
@@ -220,9 +224,13 @@
     <ClCompile Include="peeking.cpp" />
     <ClCompile Include="skip_cutscene.cpp" />
     <ClCompile Include="phone_chat.cpp" />
-    <ClCompile Include="auto_loot.cpp" />
-    <ClCompile Include="auto_quest.cpp" />
-    <ClCompile Include="version_info.cpp" />
+		<ClCompile Include="auto_loot.cpp" />
+		<ClCompile Include="auto_battle.cpp" />
+		<ClCompile Include="dialogue_tools.cpp" />
+		<ClCompile Include="infinite_technique.cpp" />
+		<ClCompile Include="marked_quest.cpp" />
+		<ClCompile Include="vacuum_monster.cpp" />
+		<ClCompile Include="version_info.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

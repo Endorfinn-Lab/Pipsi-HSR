@@ -9,22 +9,29 @@ This project is for educational and research purposes only.
 
 # Features
 
+- Auto Battle Unlock (unlock the auto-battle button and remove stage restrictions)
+- Auto Dialogue (advances dialogue text, stops at choices)
 - Battle Speed Changer
 - Dumb Enemies
 - FOV Changer
 - FPS Indicator
 - FPS Unlocker
 - Free Camera
-- Global Speed Changer
+- Global Speed Changer (Adventure tab; speeds walking, world simulation and Unity-scaled UI/animations)
 - Hide UI
-- Noclip
+- Infinite Technique
+- Noclip (with configurable toggle key)
 - Peeking
+- Remove Skip Confirmation (skip story/dialogue confirmation dialog)
 - Skip Cutscene
 - Phone Chat (skip chat delay / auto reply)
-- Auto Loot (chests / other collectibles, range, configurable delay)
-- Auto Quest (follow tracked quest objective, auto talk, configurable delay)
+- Auto Loot (chests and recognized collectibles; ignores ordinary F interactions such as levers/doors)
+- Teleport to Marked Quest (one-shot teleport to the tracked quest's in-map objective)
+- Vacuum Monster (pull nearby overworld monsters with adjustable radius)
 - Version status and automatic SDK update helper (4.8.0)
 - Launcher (starts the game suspended and injects the DLL)
+
+Menu credit: **Endorfinn-Lab**.
 
 # Step-by-step Build Guide
 
@@ -115,15 +122,30 @@ If the game requires administrator rights, run `launcher.exe` as administrator. 
 
 **Phone Chat:** Under the **Adventure** tab, enable **Skip Chat Delay** to remove the typing delay for phone messages, and **Auto Reply** to automatically select the first available reply option in phone messages.
 
-**Auto Loot:** Under the **Adventure** tab, enable **Auto Loot** and choose **Chests**, **Other Collectibles**, or both. It targets lootables within **Range** of your position when the sweep starts, teleports near each and faces it, waits the configured **Delay**, presses **F** to interact, closes reading/reward windows when one opens, and restores your original position and facing when finished. It pauses while the game is unfocused, a dialogue is open, or player control is locked. Keep the game window focused; increase the delay if lootables or reward popups need more time.
+**Auto Loot:** Under the **Adventure** tab, enable **Auto Loot** and choose **Chests**, **Other Collectibles**, or both. It targets lootables within **Range** of your position when the sweep starts, teleports near each and faces it, waits the configured **Delay**, presses **F** to interact, closes reading/reward windows when one opens, and restores your original position and facing when finished. **Other Collectibles** only matches recognized collectibles (readables/books, Origami Birds, Nymphs, Stickers); ordinary F-interaction props such as levers, doors, switches and quest mechanisms are intentionally ignored. It pauses while the game is unfocused, a dialogue is open, or player control is locked. Keep the game window focused; increase the delay if lootables or reward popups need more time.
 
-**Auto Quest:** Under the **Adventure** tab, enable **Auto Quest**. It follows the currently tracked quest's active in-map objective, teleports near NPC or prop targets and faces them, waits the configured **Delay**, and presses **F** to interact, retrying up to a few times if the interaction does not register. It pauses while dialogues or full-screen/UI locks are active and closes reading/reward windows opened by its own interaction. With **Auto Talk** enabled, it also presses **Space** to advance dialogue text opened by Auto Quest; dialogue choices still require manual selection. Re-enable Auto Quest if an interaction does not advance the objective. It does not switch maps or complete combat, anchor, or minigame objectives. Use Auto Quest and Auto Loot separately, since both move the player.
+**Auto Dialogue:** Under the **Adventure** tab, enable **Auto Dialogue**. While the game is in Adventure mode and a dialogue is open, it sends **Space** every **Delay** seconds to advance the text. It stops automatically while a dialogue choice or talk event is waiting, pauses in performances/cutscenes and when the game is unfocused, and leaves choices for you to select. The previous **Auto Quest** feature has been removed; use **Teleport to Marked Quest** instead.
+
+**Remove Skip Confirmation:** Under the **Adventure** tab, enable **Remove Skip Confirmation**. When you press the game's own skip-story/skip-dialogue button, the confirmation prompt is bypassed and the skip proceeds immediately. Video cutscenes are still handled by **Skip Cutscene**.
+
+**Teleport to Marked Quest:** Under the **Adventure** tab, enable **Teleport to Marked Quest**. Each time the toggle is switched on it looks up the currently tracked quest's active in-map NPC or prop objective and teleports you next to it, then stops. If the objective is on another map, is not loaded, or requires combat/anchor/minigame handling, the status line explains why and no teleport happens. Toggle it off and on again to teleport again. Map switching is not performed automatically.
+
+**Infinite Technique:** Under the **Adventure** tab, enable **Infinite Technique**. It keeps the overworld Technique Point (Maze MP) pool full and prevents technique MP from being consumed while you use techniques. Server-side validation may still reject a technique in situations where the server independently requires points.
+
+**Noclip:** Under the **Adventure** tab, tick **Enable** and then press the bound key (**F8** by default) to toggle Noclip on/off. Set the key to **NONE** to remain active whenever the checkbox is enabled. Use `WASD` to move, `Space`/`Ctrl` for up/down, and `Shift` to boost. Noclip only moves while the game is in Adventure mode, focused, and player control is not locked.
+
+**Unlock Auto Battle:** Under the **Battle** tab, enable **Unlock Auto Battle**. It makes the Auto Battle feature available (system-open checks report it unlocked), bypasses stage/forbid checks, and turns auto-battle on once at the start of each battle. The persisted in-game Auto Battle setting is restored if you later disable the feature while no longer forcing it. Use of this in restricted/tutorial stages can conflict with server-side rules.
+
+**Vacuum Monster:** Under the **Adventure** tab, enable **Vacuum Monster** and set **Radius**. Every tick it gathers living regular overworld monsters within the radius around the player and pulls them onto a small ring near you. Special encounters (FarmElement / Stagnant Shadow, Rogue relic guardians) are left untouched, as are monsters too far above/below your current floor. It pauses when the game is unfocused, in dialogue/performance, or when player control is locked (including UI locks).
+
+**Global Speed Changer:** Under the **Adventure** tab, enable **Global Speed Changer** and set **Speed**. In Adventure mode it drives the game's simulation speed (overworld walking/movement and world simulation) together with `Time.timeScale` for Unity-scaled animations/UI, so walking speed, game animations and Unity-scaled interface animations run faster together. It pauses automatically during dialogue/performance, UI/fullscreen/pause locks and when the game is unfocused, and restores the previous time scale when disabled. Real-time HUD elements, the ImGui menu and other interface elements that use Unity's unscaled/real-time clocks are left at normal speed because forcing unscaled time is unsafe for input/audio/network code. Use **Battle Speed Changer** in combat.
 
 **Version & Updates:** Under the **Misc** tab, check whether the built SDK matches the installed game version. The panel includes buttons to copy the update command and SDK commit.
 
 # Diagnostics
 
-- All four Adventure features require the game to be in **Adventure** mode. Noclip and Global Speed also pause while full-screen/UI locks or dialogues are active.
-- Global Speed applies during exploration/overworld phases; use **Battle Speed Changer** for combat.
+- Adventure features require the game to be in **Adventure** mode. Noclip and Global Speed also pause while full-screen/UI locks or dialogues are active.
+- Global Speed applies during exploration/overworld phases; use **Battle Speed Changer** for combat. Walk speed is driven by the game's simulation speed; `Time.timeScale` covers Unity-scaled visuals and interface animation. Real-time HUD/overlay elements are intentionally not accelerated.
 - The DLL waits for the engine to finish initializing before installing game hooks. Hook setup retries once per second if a target is not ready.
-- Diagnostics are written to `%TEMP%\Pipsi-HSR.log` (for example `C:\Users\<name>\AppData\Local\Temp\Pipsi-HSR.log`). The log records hook installation results, Auto Loot targets, and Auto Quest status changes. Attach it when reporting a remaining issue.
+- The menu now defaults to 1.5× scale. Older `config.cfg` files are migrated automatically; new options use their defaults until you save the config again.
+- Diagnostics are written to `%TEMP%\Pipsi-HSR.log` (for example `C:\Users\<name>\AppData\Local\Temp\Pipsi-HSR.log`). The log records hook installation results, Auto Loot targets, Auto Dialogue/skip-confirm activity, and Teleport to Marked Quest status changes. Attach it when reporting a remaining issue.

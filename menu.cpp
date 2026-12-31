@@ -73,7 +73,17 @@ namespace Menu
 		{
 			if (Input::IsKeyToggled(Options.MenuKey))
 			{
-				if (ImGui::Begin("Pipsi-HSR | " __DATE__ " | https://discord.gg/tPKFCs4VbB | IF YOU BOUGHT THIS, YOU GOT SCAMMED"))
+				float Scale = Options.MenuCustomScale ? Options.MenuCustomScaleValue : 1.5f;
+				float Width = 820.0f * Scale;
+				float Height = 540.0f * Scale;
+				ImVec2 Display = ImGui::GetIO().DisplaySize;
+
+				if (Width > Display.x * 0.96f) Width = Display.x * 0.96f;
+				if (Height > Display.y * 0.92f) Height = Display.y * 0.92f;
+
+				ImGui::SetNextWindowSize(ImVec2(Width, Height), ImGuiCond_FirstUseEver);
+
+				if (ImGui::Begin("Pipsi-HSR | Credit: Endorfinn-Lab | " __DATE__))
 				{
 					if (ImGui::BeginListBox("##MenuTabs", ImVec2(ImGui::GetWindowWidth() / 5.0f, -FLT_MIN)))
 					{
@@ -113,6 +123,8 @@ namespace Menu
 					}
 
 					ImGui::EndChild();
+					ImGui::Separator();
+					ImGui::TextDisabled("Credit: Endorfinn-Lab");
 				}
 
 				ImGui::End();

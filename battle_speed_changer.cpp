@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "battle_speed_changer.h"
+#include "global_speed_changer.h"
 
 namespace BattleSpeedChanger
 {
@@ -40,6 +41,14 @@ namespace BattleSpeedChanger
 					}
 				}
 			}
+		}
+
+		// Global Speed Changer (Adventure tab) shares this hook: the
+		// simulation speed drives overworld movement/walking and world
+		// simulation, while Time.timeScale covers Unity-scaled visuals/UI.
+		if (GlobalSpeedChanger::IsSimulationSpeedActive())
+		{
+			return GlobalSpeedChanger::GetSimulationSpeedValue();
 		}
 
 		return CALL_ORIGINAL(get_s_SimulationSpeedHook, get_s_SimulationSpeedDetour);
