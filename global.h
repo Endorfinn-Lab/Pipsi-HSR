@@ -1,7 +1,7 @@
 #pragma once
 #include <windows.h>
 
-#define PIPSI_VERSION "1.3"
+#define PIPSI_VERSION "1.3.1"
 
 struct OPTIONS
 {

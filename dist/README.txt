@@ -53,8 +53,11 @@ Notes
 - ESP has a new 'Lines to markers' checkbox (tracer lines from bottom-center).
 - Skin Unlocker has been removed.
 - Damage Multiplier: multiplies real damage dealt by your team (not just the displayed
-  number). HIGH RISK: may break battle balance or be rejected/detected by server checks;
-  start with a small multiplier. Not tested in-game.
+  number) and writes the scaled value back to the damage info so HP loss, finish/kill
+  processing and battle stats stay consistent. Covers DamageByAttackProperty +
+  ProcessStoredDamage; LoseHP/LoseHPByRatio/AfterPropertyChanged are not covered, and
+  post-original scaling can bypass non-lethal/boss-phase clamps. HIGH RISK: may break
+  battle balance or be rejected/detected by server checks; start small. Not tested in-game.
 - Menu is reorganized into Home / Adventure / Battle / Movement / Visuals / Misc;
   the Search box now searches all tabs; sidebar shows active counts.
 - Infinite Technique now lets the normal cast/cost request run and restores MP

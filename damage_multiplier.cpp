@@ -7,6 +7,7 @@
 #include "unitysdk/RPG/GameCore/FixPoint.h"
 #include "unitysdk/RPG/GameCore/GameEntity.h"
 #include "unitysdk/RPG/GameCore/TeamType.h"
+#include "unitysdk/NCJILFFNINI.h"
 
 namespace DamageMultiplier
 {
@@ -101,7 +102,17 @@ namespace DamageMultiplier
 		MultiplierFix.m_rawValue = MultiplierRaw;
 
 		FixPointMultiplyFn Multiply = (FixPointMultiplyFn)((PBYTE)hIl2Cpp + RPG_GAMECORE_FIXPOINT_OP_MULTIPLY_OFFSET);
-		*Damage = Multiply(*Damage, MultiplierFix);
+		FixPoint Scaled = Multiply(*Damage, MultiplierFix);
+		*Damage = Scaled;
+
+		// The caller reads NCJILFFNINI+0x130 (ECGPMEJIHOK) again after this
+		// hook for damage logging, finish/kill processing and statistics, so
+		// keep the damage source object in sync with the scaled value.
+		if (DamageInfo && *DamageInfo)
+		{
+			NCJILFFNINI* Data = (NCJILFFNINI*)(*DamageInfo);
+			Data->ECGPMEJIHOK = Scaled;
+		}
 	}
 
 	void Menu()
@@ -116,7 +127,7 @@ namespace DamageMultiplier
 
 		if (ImGui::IsItemHovered())
 		{
-			ImGui::SetTooltip("Multiplies real damage dealt by your team to enemies through the game's damage post-process, so enemy HP, damage numbers and battle results all reflect the multiplied value. HIGH RISK: may break battle balance, boss phase gates or be rejected/detected by server-side validation. Enemy damage to you is not scaled.");
+			ImGui::SetTooltip("Multiplies real damage dealt by your team to enemies through the game's damage post-process and writes the scaled value back to the damage info, so enemy HP, damage numbers, finish/kill processing and battle stats all reflect it. HIGH RISK: may break battle balance, boss phase gates or be rejected/detected by server-side validation. Enemy damage to you is not scaled.");
 		}
 
 		if (Options.DamageMultiplier)
@@ -124,8 +135,9 @@ namespace DamageMultiplier
 			ImGui::Indent();
 			ImGui::SliderFloat("Multiplier", &Options.DamageMultiplierValue, 1.0f, 10.0f, "%.2f x");
 			ImGui::TextDisabled("Real damage (server-visible), gated to player-team attackers hitting enemies.");
-			ImGui::TextDisabled("Covers DamageByAttackProperty hits (normal/skill/ultimate attacks);");
-			ImGui::TextDisabled("DoT/break/LoseHP paths are not covered. Start low and watch for anomalies.");
+			ImGui::TextDisabled("Covers DamageByAttackProperty + ProcessStoredDamage hits;");
+			ImGui::TextDisabled("LoseHP/LoseHPByRatio/AfterPropertyChanged paths are not covered.");
+			ImGui::TextDisabled("Post-original scaling can bypass non-lethal/boss-phase clamps. Start low.");
 			ImGui::Unindent();
 		}
 
