@@ -39,7 +39,6 @@ This project is for educational and research purposes only.
 - Version status and automatic SDK update helper (4.8.0)
 - Launcher (requests administrator rights, starts the game suspended and injects the DLL)
 
-Menu credit is shown under **Misc -> Credits: Endorfinn-Lab**.
 
 # Step-by-step Build Guide
 
