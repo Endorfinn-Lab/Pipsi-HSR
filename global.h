@@ -4,6 +4,7 @@
 struct OPTIONS
 {
 	unsigned char MenuKey = VK_INSERT;
+	unsigned char PanicKey = VK_F12;
 	bool MenuCustomScale = FALSE;
 	float MenuCustomScaleValue = 1.0f;
 
@@ -44,7 +45,9 @@ struct OPTIONS
 	bool GlobalSpeedChanger = FALSE;
 	unsigned char GlobalSpeedChangerKey = 0;
 	bool GlobalSpeedChangerKeyHeld = FALSE;
-	float GlobalSpeedChangerValue = 2.0f;
+	float GlobalSpeedChangerValue = 1.0f;
+	float GlobalSpeedWalkValue = 1.0f;
+	float GlobalSpeedUiValue = 1.0f;
 
 	bool Noclip = FALSE;
 	unsigned char NoclipKey = 0;
@@ -90,6 +93,8 @@ struct OPTIONS
 	float AutoLootRange = 30.0f;
 	bool AutoLootContinuous = FALSE;
 	bool AutoLootReturnToStart = TRUE;
+	bool AutoLootOnFoot = FALSE;
+	float AutoLootOnFootRange = 3.5f;
 
 	bool AutoInteract = FALSE;
 	unsigned char AutoInteractKey = 0;
@@ -106,6 +111,7 @@ struct OPTIONS
 	bool AutoDialogueChoice = FALSE;
 	int AutoDialogueChoiceIndex = 0;
 	char AutoDialogueChoiceKeyword[48] = {};
+	bool AutoSkipPerformance = FALSE;
 
 	// Remove skip dialogue confirmation
 	bool RemoveSkipDialogueConfirm = FALSE;
@@ -145,7 +151,7 @@ struct OPTIONS
 	// Config schema version. Bumped when the saved option layout/defaults
 	// change; older config.cfg files are discarded and recreated with
 	// defaults instead of restoring stale menu/toggle state.
-	unsigned int ConfigVersion = 3;
+	unsigned int ConfigVersion = 4;
 };
 
 extern OPTIONS Options;

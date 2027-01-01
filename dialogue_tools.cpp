@@ -8,12 +8,21 @@
 #include "unitysdk/RPG/Client/ModuleManager.h"
 #include "unitysdk/RPG/Client/NotifyManager.h"
 #include "unitysdk/RPG/Client/NotifyType.h"
+#include "unitysdk/RPG/Client/AdventurePhase.h"
+#include "unitysdk/RPG/Client/PerformanceManager.h"
 #include "unitysdk/RPG/Client/PerformanceSkipUtils.h"
 #include "unitysdk/RPG/Client/TalkModule.h"
 #include "unitysdk/RPG/Client/TalkOptionData.h"
 #include "unitysdk/RPG/Client/TextID.h"
+#include "unitysdk/EDPHMDDGGGL.h"
+#include "unitysdk/RPG/GameCore/AdventureStatic.h"
+#include "unitysdk/RPG/GameCore/EntityManager.h"
+#include "unitysdk/RPG/GameCore/GameWorld.h"
+#include "unitysdk/RPG/GameCore/GameWorldStatic.h"
 #include "unitysdk/System/Action_1.h"
 #include "unitysdk/System/Collections/Generic/List_1.h"
+#include "unitysdk/System/String.h"
+#include "unitysdk/BBDBABJLIIB.h"
 #include <cwctype>
 
 namespace DialogueTools
@@ -314,6 +323,208 @@ namespace DialogueTools
 		return Options.RemoveSkipDialogueConfirm != FALSE;
 	}
 
+	static RPG::Client::PerformanceManager* GetPerformanceManager()
+	{
+		RPG::Client::GamePhaseManager** GamePhaseManager = RPG::Client::GlobalVars::StaticGet_s_GamePhaseManager();
+
+		if (!GamePhaseManager || !*GamePhaseManager ||
+			(*GamePhaseManager)->get_CurrentGamePhaseType() != RPG::Client::GamePhaseType::Adventure)
+		{
+			return NULL;
+		}
+
+		RPG::Client::AdventurePhase* Phase = (RPG::Client::AdventurePhase*)(*GamePhaseManager)->_CurrentPhase;
+		return Phase ? Phase->_PerformanceManager : NULL;
+	}
+
+	static System::String* GetForceStoryEndString()
+	{
+		// Managed System.String object: Il2CppObject header (0x10), length
+		// (0x10), then UTF-16 characters (0x14). The buffer is static so it
+		// stays valid if the event manager keeps the string for later ticks.
+		alignas(8) static BYTE Buffer[0x60] = {};
+		static bool Initialized = false;
+
+		if (!Initialized)
+		{
+			Il2CppClass* StringClass = Il2CppClass::FromTypeDefinitionIndex(System::String_TypeDefinitionIndex);
+
+			if (!StringClass)
+			{
+				StringClass = UnitySDK::FromName("System", "String");
+			}
+
+			if (!StringClass)
+			{
+				return NULL;
+			}
+
+			static const wchar_t Text[] = L"Force_Story_End";
+			const int Length = (int)(sizeof(Text) / sizeof(Text[0])) - 1;
+
+			*(Il2CppClass**)Buffer = StringClass;
+			*(void**)(Buffer + 0x8) = NULL;
+			*(int*)(Buffer + 0x10) = Length;
+			memcpy(Buffer + 0x14, Text, (size_t)(Length + 1) * sizeof(wchar_t));
+			Initialized = true;
+		}
+
+		return (System::String*)Buffer;
+	}
+
+	static RPG::GameCore::GameWorld* GetCurrentPerformanceWorld(RPG::Client::PerformanceManager* PerformanceManager)
+	{
+		if (PerformanceManager && PerformanceManager->_CurrentInstance && PerformanceManager->_CurrentInstance->IMMBMILPPFB)
+		{
+			return PerformanceManager->_CurrentInstance->IMMBMILPPFB;
+		}
+
+		RPG::GameCore::EntityManager* EntityManager = RPG::GameCore::AdventureStatic::GetEntityManager();
+		return EntityManager ? EntityManager->get_OwnerWorldRef() : NULL;
+	}
+
+	// Mirrors EDPHMDDGGGL::JLGPHJKBCJF's "can skip" decision without sending
+	// the SetupSkipStory notification: Never -> false, Always -> true,
+	// AfterSeen -> the performance has been seen (plus the override row when
+	// the performance config enables it).
+	static bool IsPerformanceSkippable(RPG::Client::PerformanceManager* PerformanceManager)
+	{
+		if (!PerformanceManager || !PerformanceManager->_CurrentInstance)
+		{
+			return false;
+		}
+
+		BBDBABJLIIB* Config = PerformanceManager->_CurrentInstance->CNPACIJMEOL;
+
+		if (!Config)
+		{
+			return false;
+		}
+
+		if (Config->BALBCKJGOKC && Config->LIJJCKLMDMO())
+		{
+			return Config->IDDENENGCPK() != FALSE;
+		}
+
+		return Config->MPDGBLFIGEE() != FALSE;
+	}
+
+	static void UpdateAutoSkip()
+	{
+		static DWORD NextAttemptTick = 0;
+		static unsigned int SessionKey = 0;
+		static int Attempts = 0;
+
+		if (!Options.AutoSkipPerformance)
+		{
+			SessionKey = 0;
+			Attempts = 0;
+			NextAttemptTick = 0;
+			return;
+		}
+
+		if (!IsAdventurePhase())
+		{
+			SessionKey = 0;
+			Attempts = 0;
+			return;
+		}
+
+		RPG::Client::DialogueManager* DialogueManager = GetDialogueManager();
+		RPG::Client::PerformanceManager* PerformanceManager = GetPerformanceManager();
+		const bool InDialog = DialogueManager && DialogueManager->get_IsInDialog();
+		const bool InPerformance = (DialogueManager && DialogueManager->get_IsInPerformance()) ||
+			(PerformanceManager && PerformanceManager->get_IsInPerformance());
+
+		if (!InDialog && !InPerformance)
+		{
+			SessionKey = 0;
+			Attempts = 0;
+			NextAttemptTick = 0;
+			return;
+		}
+
+		if (!IsGameForeground())
+		{
+			return;
+		}
+
+		// Never skip while an explicit choice prompt is waiting; let Auto Choose
+		// (or the player) answer it first.
+		RPG::Client::TalkModule* TalkModule = GetTalkModule();
+
+		if (TalkModule && (TalkModule->get_IsWaitingChoice() || TalkModule->get__IsWaitingTalkEvent()))
+		{
+			return;
+		}
+
+		EDPHMDDGGGL* Instance = PerformanceManager ? PerformanceManager->_CurrentInstance : NULL;
+		unsigned int Key = (unsigned int)((UINT_PTR)Instance & 0xFFFFFFFFu);
+
+		if (PerformanceManager)
+		{
+			Key = Key * 131u + (unsigned int)PerformanceManager->get_CurrentPerformanceID();
+			Key = Key * 131u + (unsigned int)PerformanceManager->get_CurrentPerformanceType();
+		}
+
+		DWORD Now = GetTickCount();
+
+		if (Key != SessionKey)
+		{
+			SessionKey = Key;
+			Attempts = 0;
+			NextAttemptTick = Now + 400;
+			return;
+		}
+
+		// Only skip when the game's own permission rule says this dialogue or
+		// performance is skippable (Always, or AfterSeen once it has been seen).
+		// Never force-end Never / unseen AfterSeen story segments.
+		if (!IsPerformanceSkippable(PerformanceManager))
+		{
+			return;
+		}
+
+		if (Attempts >= 4)
+		{
+			return;
+		}
+
+		if (PerformanceManager && PerformanceManager->get_IsCurrentPerformanceSkipping())
+		{
+			return;
+		}
+
+		if ((LONG)(Now - NextAttemptTick) < 0)
+		{
+			return;
+		}
+
+		NextAttemptTick = Now + 1500;
+
+		// Ask the Lua dialogue layer to skip the current talk part, then fire
+		// the same custom story event the game's skip confirmation uses.
+		RPG::Client::NotifyManager::NotifyToLua(RPG::Client::NotifyType::GMSkipTalkPart, NULL);
+
+		RPG::Client::DialogueManager* Recheck = GetDialogueManager();
+
+		if (!Recheck || (!Recheck->get_IsInDialog() && !Recheck->get_IsInPerformance()))
+		{
+			return;
+		}
+
+		RPG::GameCore::GameWorld* World = GetCurrentPerformanceWorld(PerformanceManager);
+		System::String* EventName = GetForceStoryEndString();
+
+		if (World && EventName)
+		{
+			RPG::GameCore::GameWorldStatic::TriggerCustomStringEvent(World, NULL, EventName);
+		}
+
+		++Attempts;
+		PipsiLog("AutoSkip: requested dialogue/performance skip (attempt=%d, dialog=%d, performance=%d).", Attempts, InDialog ? 1 : 0, InPerformance ? 1 : 0);
+	}
+
 	static System::Boolean ShowPerformanceSkipDialogDetour(RPG::GameCore::ELevelPerformanceType Type, System::UInt32 PerformanceID, System::Action_1<System::Boolean>* Dispatch)
 	{
 		if (IsSkipConfirmRemovalActive() && Dispatch)
@@ -385,6 +596,20 @@ namespace DialogueTools
 
 		ImGui::EndGroupPanel();
 
+		ImGui::BeginGroupPanel("Auto Skip Dialogue / Performance");
+
+		ImGui::Checkbox("Enable", &Options.AutoSkipPerformance);
+		ImGui::SameLine();
+		ImGui::TextDisabled("(?)");
+
+		if (ImGui::IsItemHovered())
+		{
+			ImGui::SetTooltip("Automatically requests a skip while a story dialogue/performance is active, then fires the game's Force_Story_End event. Only acts when the game's own skip rule allows it (Always, or AfterSeen once the segment has been seen); Never/unseen segments are left alone. Pauses on choice prompts; does not handle battles or video cutscenes. Experimental: avoid story segments you have not seen and disable it if a segment misbehaves.");
+		}
+
+		ImGui::TextDisabled("Polls every 1.5 s; up to 4 attempts per dialogue/performance.");
+		ImGui::EndGroupPanel();
+
 		ImGui::BeginGroupPanel("Remove Skip Confirmation");
 
 		ImGui::Checkbox("Enable", &Options.RemoveSkipDialogueConfirm);
@@ -409,6 +634,7 @@ namespace DialogueTools
 
 	void Update()
 	{
+		UpdateAutoSkip();
 		UpdateAutoChoice();
 		UpdateAutoDialogue();
 	}

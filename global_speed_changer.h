@@ -9,8 +9,9 @@ namespace GlobalSpeedChanger
 	bool Setup();
 
 	// Used by BattleSpeedChanger's GlobalVars::get_s_SimulationSpeed detour so
-	// Global Speed also drives the adventure/world simulation (walking speed,
-	// world animations) in addition to Time.timeScale visuals.
+	// World Speed also drives the adventure/world simulation and Time.timeScale,
+	// while Walk Speed drives the local player's reference speed separately and
+	// UI Speed drives the UIManager.Tick hook.
 	bool IsSimulationSpeedActive();
 	float GetSimulationSpeedValue();
 }

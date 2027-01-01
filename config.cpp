@@ -5,7 +5,7 @@
 namespace Config
 {
 	static bool ConfigLoaded = false;
-	static constexpr unsigned int CurrentConfigVersion = 3;
+	static constexpr unsigned int CurrentConfigVersion = 4;
 
 	static void SaveConfig()
 	{

@@ -107,6 +107,62 @@ namespace Cheat
 	static bool VersionLoaded = false;
 	static bool GameHooksReady = false;
 	static DWORD LastHookAttempt = 0;
+	static bool PanicWasDown = false;
+
+	static void DisableAllFeatures()
+	{
+		Options.FpsIndicator = false;
+		Options.FovChanger = false;
+		Options.HideUi = false;
+		Options.HideHud = false;
+		Options.Esp = false;
+		Options.SkinUnlocker = false;
+		Options.FpsUnlocker = false;
+		Options.DumbEnemies = false;
+		Options.GlobalSpeedChanger = false;
+		Options.Noclip = false;
+		Options.FreeCamera = false;
+		Options.Peeking = false;
+		Options.CritIndicator = false;
+		Options.CombatStats = false;
+		Options.BattleSpeedChanger = false;
+		Options.SkipCutscene = false;
+		Options.SkipCutsceneAuto = false;
+		Options.PhoneSkipChatDelay = false;
+		Options.PhoneAutoReply = false;
+		Options.AutoLoot = false;
+		Options.AutoInteract = false;
+		Options.AutoDialogue = false;
+		Options.AutoDialogueChoice = false;
+		Options.AutoSkipPerformance = false;
+		Options.RemoveSkipDialogueConfirm = false;
+		Options.TeleportToQuest = false;
+		Options.InfiniteTechnique = false;
+		Options.UnlockAutoBattle = false;
+		Options.AutoBattleAutoUltimate = false;
+		Options.AutoBattleInsertUltraAdvance = false;
+		Options.VacuumMonster = false;
+		Options.AutoPuzzle = false;
+		PipsiLog("Panic: all features disabled.");
+	}
+
+	static void CheckPanicKey()
+	{
+		if (Options.PanicKey == 0)
+		{
+			PanicWasDown = false;
+			return;
+		}
+
+		const bool Down = Input::GetKeyStateValue(Options.PanicKey, TRUE) != FALSE;
+
+		if (Down && !PanicWasDown)
+		{
+			DisableAllFeatures();
+		}
+
+		PanicWasDown = Down;
+	}
 
 	static HMODULE LoadLibraryExWDetour(LPCWSTR lpLibFileName, HANDLE hFile, DWORD dwFlags)
 	{
@@ -138,6 +194,8 @@ namespace Cheat
 			LoggedFirstGameUpdate = true;
 			PipsiLog("Game update hook is active.");
 		}
+
+		CheckPanicKey();
 
 		// Run game-world work on the game's main update thread. The overlay's
 		// Present callback belongs to the render thread, where mutating Unity
@@ -312,7 +370,7 @@ namespace Cheat
 		if (MenuMatchesSearch("Auto Interact F interact prop")) AutoInteract::Menu();
 		if (MenuMatchesSearch("Auto Puzzle puzzle cable optical rubik pillar insertion jigsaw")) AutoPuzzle::Menu();
 		if (MenuMatchesSearch("Teleport Bookmarks bookmark save position")) Bookmarks::Menu();
-		if (MenuMatchesSearch("Auto Dialogue Remove Skip Confirmation dialogue skip")) DialogueTools::Menu();
+		if (MenuMatchesSearch("Auto Dialogue Remove Skip Confirmation dialogue skip auto skip performance")) DialogueTools::Menu();
 		if (MenuMatchesSearch("Teleport to Marked Quest quest teleport")) MarkedQuest::Menu();
 		if (MenuMatchesSearch("Infinite Technique")) InfiniteTechnique::Menu();
 		if (MenuMatchesSearch("Dumb Enemies")) DumbEnemies::Menu();
@@ -346,7 +404,7 @@ namespace Cheat
 	{
 		if (MenuMatchesSearch("Config profile save load reset")) Config::Menu();
 		if (MenuMatchesSearch("FPS Unlocker")) FpsUnlocker::Menu();
-		if (MenuMatchesSearch("Menu Settings Hotkeys")) MenuSettings::Menu();
+		if (MenuMatchesSearch("Menu Settings Hotkeys panic disable all")) MenuSettings::Menu();
 		if (MenuMatchesSearch("Version Updates")) VersionInfo::Menu();
 		if (MenuMatchesSearch("Log Viewer")) LogViewer::Menu();
 

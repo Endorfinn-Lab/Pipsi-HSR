@@ -35,6 +35,29 @@ namespace MenuSettings
 			Options.MenuKey = 0;
 		}
 
+		ImGui::Text("Panic Key (disable all):");
+		ImGui::SameLine();
+		ImGui::SmallHotkey("##PanicHotkey", &Options.PanicKey);
+		ImGui::SameLine();
+
+		if (ImGui::SmallButton("Reset##PanicReset"))
+		{
+			Options.PanicKey = VK_F12;
+		}
+
+		if (Options.PanicKey == VK_LBUTTON)
+		{
+			Options.PanicKey = VK_F12;
+		}
+
+		ImGui::SameLine();
+		ImGui::TextDisabled("(?)");
+
+		if (ImGui::IsItemHovered())
+		{
+			ImGui::SetTooltip("Instantly turns off every feature toggle. Settings, hotkeys and speed values are kept. Set to NONE to disable the panic key.");
+		}
+
 		ImGui::Checkbox("Custom Menu Scale", &Options.MenuCustomScale);
 
 		if (Options.MenuCustomScale)
@@ -52,6 +75,7 @@ namespace MenuSettings
 
 		HotkeyEntry Entries[] = {
 			{ "Menu", &Options.MenuKey, NULL },
+			{ "Panic (Disable All)", &Options.PanicKey, NULL },
 			{ "FOV Changer", &Options.FovChangerKey, &Options.FovChangerKeyHeld },
 			{ "Hide UI", &Options.HideUiKey, &Options.HideUiKeyHeld },
 			{ "Global Speed", &Options.GlobalSpeedChangerKey, &Options.GlobalSpeedChangerKeyHeld },

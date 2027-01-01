@@ -54,6 +54,10 @@ namespace AutoLoot
 	static UnityEngine::Quaternion SavedRotation = {};
 	static std::vector<System::UInt32> AttemptedChestIDs;
 	static const char* LootStatus = "Idle";
+	static DWORD NextOnFootTick = 0;
+	static bool OnFootClosePending = false;
+	static DWORD OnFootCloseTick = 0;
+	static int OnFootCloseAttempts = 0;
 
 	static RPG::Client::GamePhaseType GetCurrentPhase()
 	{
@@ -633,6 +637,152 @@ namespace AutoLoot
 		return BestEntity;
 	}
 
+	static RPG::GameCore::GameEntity* FindNearestLootOnFoot(const UnityEngine::Vector3& Origin, float Range)
+	{
+		System::Collections::Generic::List_1<RPG::GameCore::GameEntity*>* Entities = GetEntityList();
+
+		if (!Entities || !Entities->_items)
+		{
+			return NULL;
+		}
+
+		float BestDistance = Range * Range;
+		RPG::GameCore::GameEntity* BestEntity = NULL;
+
+		for (int i = 0; i < Entities->_size; ++i)
+		{
+			RPG::GameCore::GameEntity* Entity = Entities->_items->vector[i];
+
+			if (!IsCandidateEntity(Entity))
+			{
+				continue;
+			}
+
+			RPG::GameCore::PropComponent* Prop = GetEntityProp(Entity);
+
+			if (!IsEligibleProp(Prop) || Entity->get_RuntimeID() == 0)
+			{
+				continue;
+			}
+
+			UnityEngine::Vector3 Position = {};
+
+			if (!GetEntityPosition(Entity, &Position))
+			{
+				continue;
+			}
+
+			float DeltaX = Position.x - Origin.x;
+			float DeltaY = Position.y - Origin.y;
+			float DeltaZ = Position.z - Origin.z;
+			float DistanceSq = DeltaX * DeltaX + DeltaY * DeltaY + DeltaZ * DeltaZ;
+
+			if (DistanceSq <= BestDistance)
+			{
+				BestDistance = DistanceSq;
+				BestEntity = Entity;
+			}
+		}
+
+		return BestEntity;
+	}
+
+	static void UpdateOnFoot(DWORD Now, const UnityEngine::Vector3& PlayerPosition)
+	{
+		if (OnFootClosePending)
+		{
+			if ((LONG)(Now - OnFootCloseTick) < 0)
+			{
+				return;
+			}
+
+			if (IsDialogueOrPerformanceOpen())
+			{
+				OnFootClosePending = false;
+				OnFootCloseAttempts = 0;
+				NextOnFootTick = Now + 300;
+				LootStatus = "Dialogue open. Finish it to continue.";
+				return;
+			}
+
+			if (IsInteractionWindowOpen())
+			{
+				if (OnFootCloseAttempts < 3 && SendKey(VK_ESCAPE))
+				{
+					OnFootCloseAttempts++;
+					OnFootCloseTick = Now + 400;
+					LootStatus = "Closing interaction window...";
+					return;
+				}
+
+				OnFootClosePending = false;
+				OnFootCloseAttempts = 0;
+				NextOnFootTick = Now + 300;
+				return;
+			}
+
+			OnFootClosePending = false;
+			OnFootCloseAttempts = 0;
+			NextOnFootTick = Now + 200;
+			return;
+		}
+
+		if ((LONG)(Now - NextOnFootTick) < 0)
+		{
+			return;
+		}
+
+		if (!CanPlayerAct())
+		{
+			LootStatus = IsDialogueOrPerformanceOpen() ? "Dialogue open. Finish it to continue." : "Waiting for player control...";
+			NextOnFootTick = Now + 300;
+			return;
+		}
+
+		float Range = Options.AutoLootOnFootRange;
+
+		if (Range < 1.0f)
+		{
+			Range = 1.0f;
+		}
+		else if (Range > 10.0f)
+		{
+			Range = 10.0f;
+		}
+
+		RPG::GameCore::GameEntity* Loot = FindNearestLootOnFoot(PlayerPosition, Range);
+
+		if (!Loot)
+		{
+			LootStatus = "On-foot: no lootable in range.";
+			NextOnFootTick = Now + 300;
+			return;
+		}
+
+		RPG::GameCore::PropComponent* Prop = GetEntityProp(Loot);
+
+		if (!Prop || (!IsChestOpenable(Prop) && !HasInteractionAffordance(Prop)))
+		{
+			LootStatus = "On-foot: lootable has no interaction prompt yet.";
+			NextOnFootTick = Now + 300;
+			return;
+		}
+
+		if (SendKey((WORD)'F'))
+		{
+			LootStatus = "On-foot: pressed F.";
+			OnFootClosePending = true;
+			OnFootCloseTick = Now + 650;
+			OnFootCloseAttempts = 0;
+			NextOnFootTick = Now + 650;
+		}
+		else
+		{
+			LootStatus = "On-foot: could not send F.";
+			NextOnFootTick = Now + 300;
+		}
+	}
+
 	static RPG::GameCore::PropComponent* FindPropByRuntimeID(System::UInt32 RuntimeID)
 	{
 		System::Collections::Generic::List_1<RPG::GameCore::GameEntity*>* Entities = GetEntityList();
@@ -769,6 +919,20 @@ namespace AutoLoot
 				ImGui::SetTooltip("Time to wait after teleporting before pressing F. Increase this if lootables or their reward popups fail to open.");
 			}
 
+			ImGui::Checkbox("On-foot mode (no teleport)", &Options.AutoLootOnFoot);
+			ImGui::SameLine();
+			ImGui::TextDisabled("(?)");
+
+			if (ImGui::IsItemHovered())
+			{
+				ImGui::SetTooltip("Does not move the player. Presses F on the nearest lootable within the on-foot range instead.");
+			}
+
+			if (Options.AutoLootOnFoot)
+			{
+				ImGui::SliderFloat("On-foot range", &Options.AutoLootOnFootRange, 1.0f, 10.0f, "%.1f m");
+			}
+
 			ImGui::Checkbox("Collect All (continuous)", &Options.AutoLootContinuous);
 			ImGui::SameLine();
 			ImGui::TextDisabled("(?)");
@@ -812,6 +976,9 @@ namespace AutoLoot
 			InteractSendFailures = 0;
 			RepositionAttempts = 0;
 			CloseUiAttempts = 0;
+			NextOnFootTick = 0;
+			OnFootClosePending = false;
+			OnFootCloseAttempts = 0;
 			LootStatus = "Idle";
 			return;
 		}
@@ -827,6 +994,9 @@ namespace AutoLoot
 			InteractSendFailures = 0;
 			RepositionAttempts = 0;
 			CloseUiAttempts = 0;
+			NextOnFootTick = 0;
+			OnFootClosePending = false;
+			OnFootCloseAttempts = 0;
 			LootStatus = "Waiting for Adventure mode.";
 			return;
 		}
@@ -838,6 +1008,36 @@ namespace AutoLoot
 		}
 
 		DWORD Now = GetTickCount();
+
+		if (Options.AutoLootOnFoot)
+		{
+			if (RunStarted || PendingInteract || PendingCloseUi || MovedFromOrigin)
+			{
+				FinishRun(true);
+			}
+
+			AttemptedChestIDs.clear();
+			NextActionTick = 0;
+			LoggedEmptySweep = false;
+			UnityEngine::Transform* PlayerTransform = GetLocalPlayerTransform();
+
+			if (!PlayerTransform)
+			{
+				LootStatus = "Waiting for player...";
+				NextOnFootTick = Now + 300;
+				return;
+			}
+
+			UnityEngine::Vector3 PlayerPosition = PlayerTransform->get_position();
+			UpdateOnFoot(Now, PlayerPosition);
+			return;
+		}
+		else
+		{
+			NextOnFootTick = 0;
+			OnFootClosePending = false;
+			OnFootCloseAttempts = 0;
+		}
 
 		if (PendingInteract)
 		{

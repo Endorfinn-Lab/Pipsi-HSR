@@ -38,10 +38,8 @@ namespace GlobalSpeedChanger
 		}
 	}
 
-	static float GetDesiredSpeed()
+	static float ClampSpeed(float Speed)
 	{
-		float Speed = Options.GlobalSpeedChangerValue;
-
 		if (Speed < 0.1f)
 		{
 			Speed = 0.1f;
@@ -52,6 +50,21 @@ namespace GlobalSpeedChanger
 		}
 
 		return Speed;
+	}
+
+	static float GetWalkSpeed()
+	{
+		return ClampSpeed(Options.GlobalSpeedWalkValue);
+	}
+
+	static float GetWorldSpeed()
+	{
+		return ClampSpeed(Options.GlobalSpeedChangerValue);
+	}
+
+	static float GetUiSpeed()
+	{
+		return ClampSpeed(Options.GlobalSpeedUiValue);
 	}
 
 	static bool ShouldApply()
@@ -81,7 +94,7 @@ namespace GlobalSpeedChanger
 
 	float GetSimulationSpeedValue()
 	{
-		return GetDesiredSpeed();
+		return GetWorldSpeed();
 	}
 
 	static void SetTimeScaleInternal(float Value)
@@ -99,7 +112,7 @@ namespace GlobalSpeedChanger
 
 			if (ShouldApply())
 			{
-				value = GetDesiredSpeed();
+				value = GetWorldSpeed();
 				AppliedByUs.store(true);
 			}
 			else
@@ -132,7 +145,7 @@ namespace GlobalSpeedChanger
 			// than Time.timeScale. Scale only this UI tick and cap it so high
 			// speeds cannot feed huge deltas into UI state machines.
 			const float MaxUiDelta = 0.1f;
-			a1 *= GetDesiredSpeed();
+			a1 *= GetUiSpeed();
 
 			if (a1 > MaxUiDelta)
 			{
@@ -155,13 +168,16 @@ namespace GlobalSpeedChanger
 		{
 			ImGui::Indent();
 
-			ImGui::SliderFloat("Speed", &Options.GlobalSpeedChangerValue, 0.1f, 50.0f, "%.1f");
-			ImGui::TextDisabled("Speeds walking, world simulation, and interface / UI time.");
+			ImGui::SliderFloat("Walk Speed", &Options.GlobalSpeedWalkValue, 0.1f, 50.0f, "%.1f");
+			ImGui::SliderFloat("World Speed", &Options.GlobalSpeedChangerValue, 0.1f, 50.0f, "%.1f");
+			ImGui::SliderFloat("UI Speed", &Options.GlobalSpeedUiValue, 0.1f, 50.0f, "%.1f");
+			ImGui::TextDisabled("Walk = local player movement; World = simulation + Time.timeScale;");
+			ImGui::TextDisabled("UI = UIManager tick. Time.deltaTime-driven UI follows World speed.");
 			ImGui::TextDisabled("Keeps running in dialogues and menus; use Battle Speed Changer in combat.");
 			ImGui::TextDisabled("Presets:");
 			ImGui::SameLine();
 
-			const float Presets[] = { 2.0f, 5.0f, 10.0f, 20.0f };
+			const float Presets[] = { 1.0f, 2.0f, 5.0f, 10.0f, 20.0f };
 
 			for (int i = 0; i < IM_ARRAYSIZE(Presets); ++i)
 			{
@@ -172,7 +188,9 @@ namespace GlobalSpeedChanger
 
 				if (ImGui::SmallButton(Label))
 				{
+					Options.GlobalSpeedWalkValue = Presets[i];
 					Options.GlobalSpeedChangerValue = Presets[i];
+					Options.GlobalSpeedUiValue = Presets[i];
 				}
 
 				ImGui::PopID();
@@ -200,12 +218,12 @@ namespace GlobalSpeedChanger
 		// the adventure simulation; UIManager.Tick covers HSR's tick-driven UI.
 		if (ShouldApply())
 		{
-			float Speed = GetDesiredSpeed();
+			float Speed = GetWorldSpeed();
 			RPG::GameCore::GameEntity* Player = RPG::GameCore::AdventureStatic::GetLocalPlayer();
 			CachedLocalController = Player
 				? GetComponent<RPG::GameCore::AdventureCharacterController>(Player, RPG::GameCore::AdventureCharacterController_TypeDefinitionIndex, "RPG.GameCore", "AdventureCharacterController")
 				: NULL;
-			CachedWalkMultiplier = CachedLocalController ? Speed : 1.0f;
+			CachedWalkMultiplier = CachedLocalController ? GetWalkSpeed() : 1.0f;
 			float Current = UnityEngine::Time::get_timeScale();
 
 			if (std::fabs(Current - Speed) > 0.001f)
