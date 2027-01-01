@@ -4,7 +4,9 @@
 
 /* Adventure */
 #include "auto_loot.h"
+#include "auto_interact.h"
 #include "auto_puzzle.h"
+#include "bookmarks.h"
 #include "dialogue_tools.h"
 #include "dumb_enemies.h"
 #include "infinite_technique.h"
@@ -18,23 +20,84 @@
 /* Battle */
 #include "auto_battle.h"
 #include "battle_speed_changer.h"
+#include "combat_stats.h"
 #include "crit_indicator.h"
 
 /* Visuals */
+#include "esp.h"
 #include "fov_changer.h"
 #include "fps_indicator.h"
 #include "free_camera.h"
 #include "hide_ui.h"
+#include "skin_unlocker.h"
 
 /* Misc */
 #include "config.h"
 #include "fps_unlocker.h"
 #include "global_speed_changer.h"
+#include "log_viewer.h"
 #include "menu_settings.h"
 #include "version_info.h"
 
 namespace Cheat
 {
+	static char MenuSearchText[64] = {};
+
+	static char MenuLower(char Value)
+	{
+		return (Value >= 'A' && Value <= 'Z') ? (char)(Value + 32) : Value;
+	}
+
+	void SetMenuSearch(const char* Search)
+	{
+		if (!Search)
+		{
+			MenuSearchText[0] = '\0';
+			return;
+		}
+
+		strncpy_s(MenuSearchText, sizeof(MenuSearchText), Search, _TRUNCATE);
+	}
+
+	bool MenuMatchesSearch(const char* Keywords)
+	{
+		if (!MenuSearchText[0])
+		{
+			return true;
+		}
+
+		if (!Keywords)
+		{
+			return false;
+		}
+
+		char Needle[64] = {};
+
+		for (size_t i = 0; MenuSearchText[i] && i + 1 < sizeof(Needle); ++i)
+		{
+			Needle[i] = MenuLower(MenuSearchText[i]);
+		}
+
+		const size_t NeedleLength = strlen(Needle);
+
+		for (size_t i = 0; Keywords[i]; ++i)
+		{
+			size_t j = 0;
+
+			while (j < NeedleLength && Keywords[i + j] && MenuLower(Keywords[i + j]) == Needle[j])
+			{
+				++j;
+			}
+
+			if (j == NeedleLength)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	static HOOK LoadLibraryExWHook = {};
 	static HOOK RPGApplicationOnUpdateHook = {};
 	static bool LoggedFirstGameUpdate = false;
@@ -80,14 +143,19 @@ namespace Cheat
 		// Present callback belongs to the render thread, where mutating Unity
 		// transforms, cameras and Time values is unsafe.
 		AutoLoot::Update();
+		AutoInteract::Update();
 		AutoPuzzle::Update();
+		Bookmarks::Update();
 		DialogueTools::Update();
 		MarkedQuest::Update();
 		InfiniteTechnique::Update();
 		Noclip::Update();
 		VacuumMonster::Update();
 		AutoBattle::Update();
+		CombatStats::Update();
+		Esp::Update();
 		HideUi::Update();
+		SkinUnlocker::Update();
 		FpsUnlocker::Update();
 		GlobalSpeedChanger::Update();
 	}
@@ -98,7 +166,9 @@ namespace Cheat
 
 		/* Adventure */
 		Ready &= AutoLoot::Setup() != FALSE;
+		Ready &= AutoInteract::Setup() != FALSE;
 		Ready &= AutoPuzzle::Setup() != FALSE;
+		Ready &= Bookmarks::Setup() != FALSE;
 		Ready &= DialogueTools::Setup() != FALSE;
 		Ready &= DumbEnemies::Setup() != FALSE;
 		Ready &= InfiniteTechnique::Setup() != FALSE;
@@ -112,18 +182,22 @@ namespace Cheat
 		/* Battle */
 		Ready &= AutoBattle::Setup() != FALSE;
 		Ready &= BattleSpeedChanger::Setup() != FALSE;
+		CombatStats::Setup();
 		CritIndicator::Setup();
 
 		/* Visuals */
+		Ready &= Esp::Setup() != FALSE;
 		Ready &= FovChanger::Setup() != FALSE;
 		FpsIndicator::Setup();
 		Ready &= FreeCamera::Setup() != FALSE;
 		Ready &= HideUi::Setup() != FALSE;
+		Ready &= SkinUnlocker::Setup() != FALSE;
 
 		/* Misc */
 		Ready &= Config::Setup() != FALSE;
 		Ready &= FpsUnlocker::Setup() != FALSE;
 		Ready &= GlobalSpeedChanger::Setup() != FALSE;
+		LogViewer::Setup();
 		MenuSettings::Setup();
 
 		if (!IsHookActive(&RPGApplicationOnUpdateHook) && !CreateHook(&RPGApplicationOnUpdateHook, (PBYTE)hIl2Cpp + RPG_CLIENT_RPGAPPLICATION_ONUPDATE_OFFSET, RPGApplicationOnUpdateDetour, FALSE))
@@ -234,53 +308,64 @@ namespace Cheat
 
 	void MenuAdventure()
 	{
-		AutoLoot::Menu();
-		AutoPuzzle::Menu();
-		DialogueTools::Menu();
-		MarkedQuest::Menu();
-		InfiniteTechnique::Menu();
-		DumbEnemies::Menu();
-		Noclip::Menu();
-		Peeking::Menu();
-		PhoneChat::Menu();
-		SkipCutscene::Menu();
-		VacuumMonster::Menu();
-		GlobalSpeedChanger::Menu();
+		if (MenuMatchesSearch("Auto Loot chest collectible loot")) AutoLoot::Menu();
+		if (MenuMatchesSearch("Auto Interact F interact prop")) AutoInteract::Menu();
+		if (MenuMatchesSearch("Auto Puzzle puzzle cable optical rubik pillar insertion jigsaw")) AutoPuzzle::Menu();
+		if (MenuMatchesSearch("Teleport Bookmarks bookmark save position")) Bookmarks::Menu();
+		if (MenuMatchesSearch("Auto Dialogue Remove Skip Confirmation dialogue skip")) DialogueTools::Menu();
+		if (MenuMatchesSearch("Teleport to Marked Quest quest teleport")) MarkedQuest::Menu();
+		if (MenuMatchesSearch("Infinite Technique")) InfiniteTechnique::Menu();
+		if (MenuMatchesSearch("Dumb Enemies")) DumbEnemies::Menu();
+		if (MenuMatchesSearch("Noclip")) Noclip::Menu();
+		if (MenuMatchesSearch("Peeking")) Peeking::Menu();
+		if (MenuMatchesSearch("Phone Chat")) PhoneChat::Menu();
+		if (MenuMatchesSearch("Skip Cutscene")) SkipCutscene::Menu();
+		if (MenuMatchesSearch("Vacuum Monster")) VacuumMonster::Menu();
+		if (MenuMatchesSearch("Global Speed Changer")) GlobalSpeedChanger::Menu();
 	}
 
 	void MenuBattle()
 	{
-		BattleSpeedChanger::Menu();
-		CritIndicator::Menu();
-		AutoBattle::Menu();
+		if (MenuMatchesSearch("Battle Speed Changer")) BattleSpeedChanger::Menu();
+		if (MenuMatchesSearch("Combat Stats Damage Meter DPS")) CombatStats::Menu();
+		if (MenuMatchesSearch("Crit Indicator")) CritIndicator::Menu();
+		if (MenuMatchesSearch("Unlock Auto Battle")) AutoBattle::Menu();
 	}
 
 	void MenuVisuals()
 	{
-		FovChanger::Menu();
-		FpsIndicator::Menu();
-		FreeCamera::Menu();
-		HideUi::Menu();
+		if (MenuMatchesSearch("ESP Markers tracker chest collectible")) Esp::Menu();
+		if (MenuMatchesSearch("FOV Changer")) FovChanger::Menu();
+		if (MenuMatchesSearch("FPS Indicator")) FpsIndicator::Menu();
+		if (MenuMatchesSearch("Free Camera")) FreeCamera::Menu();
+		if (MenuMatchesSearch("Hide UI")) HideUi::Menu();
+		if (MenuMatchesSearch("Skin Unlocker skin visual")) SkinUnlocker::Menu();
 	}
 
 	void MenuMisc()
 	{
-		Config::Menu();
-		FpsUnlocker::Menu();
-		MenuSettings::Menu();
-		VersionInfo::Menu();
+		if (MenuMatchesSearch("Config profile save load reset")) Config::Menu();
+		if (MenuMatchesSearch("FPS Unlocker")) FpsUnlocker::Menu();
+		if (MenuMatchesSearch("Menu Settings Hotkeys")) MenuSettings::Menu();
+		if (MenuMatchesSearch("Version Updates")) VersionInfo::Menu();
+		if (MenuMatchesSearch("Log Viewer")) LogViewer::Menu();
 
-		ImGui::BeginGroupPanel("Credits");
-		ImGui::Text("Pipsi-HSR");
-		ImGui::TextDisabled("Credit: Endorfinn-Lab");
-		ImGui::EndGroupPanel();
+		if (MenuMatchesSearch("Credits Endorfinn"))
+		{
+			ImGui::BeginGroupPanel("Credits");
+			ImGui::Text("Pipsi-HSR");
+			ImGui::TextDisabled("Credit: Endorfinn-Lab");
+			ImGui::EndGroupPanel();
+		}
 	}
 
 	void BeforeFrame()
 	{
 		/* Adventure */
 		AutoLoot::BeforeFrame();
+		AutoInteract::BeforeFrame();
 		AutoPuzzle::BeforeFrame();
+		Bookmarks::BeforeFrame();
 		DialogueTools::BeforeFrame();
 		DumbEnemies::BeforeFrame();
 		InfiniteTechnique::BeforeFrame();
@@ -294,18 +379,22 @@ namespace Cheat
 		/* Battle */
 		AutoBattle::BeforeFrame();
 		BattleSpeedChanger::BeforeFrame();
+		CombatStats::BeforeFrame();
 		CritIndicator::BeforeFrame();
 
 		/* Visuals */
+		Esp::BeforeFrame();
 		FovChanger::BeforeFrame();
 		FpsIndicator::BeforeFrame();
 		FreeCamera::BeforeFrame();
 		HideUi::BeforeFrame();
+		SkinUnlocker::BeforeFrame();
 
 		/* Misc */
 		Config::BeforeFrame();
 		FpsUnlocker::BeforeFrame();
 		GlobalSpeedChanger::BeforeFrame();
+		LogViewer::BeforeFrame();
 		MenuSettings::BeforeFrame();
 		VersionInfo::BeforeFrame();
 	}
@@ -320,6 +409,8 @@ namespace Cheat
 		/* Adventure */
 		DialogueTools::OnFrame();
 		AutoPuzzle::OnFrame();
+		AutoInteract::OnFrame();
+		Bookmarks::OnFrame();
 		DumbEnemies::OnFrame();
 		InfiniteTechnique::OnFrame();
 		MarkedQuest::OnFrame();
@@ -331,17 +422,21 @@ namespace Cheat
 		/* Battle */
 		AutoBattle::OnFrame();
 		BattleSpeedChanger::OnFrame();
+		CombatStats::OnFrame();
 		CritIndicator::OnFrame();
 
 		/* Visuals */
+		Esp::OnFrame();
 		FovChanger::OnFrame();
 		FpsIndicator::OnFrame();
 		FreeCamera::OnFrame();
+		SkinUnlocker::OnFrame();
 
 		/* Misc */
 		Config::OnFrame();
 		MenuSettings::OnFrame();
 		VersionInfo::OnFrame();
+		LogViewer::OnFrame();
 	}
 
 	bool Setup()

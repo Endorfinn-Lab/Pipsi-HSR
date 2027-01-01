@@ -5,7 +5,7 @@
 namespace Config
 {
 	static bool ConfigLoaded = false;
-	static constexpr unsigned int CurrentConfigVersion = 2;
+	static constexpr unsigned int CurrentConfigVersion = 3;
 
 	static void SaveConfig()
 	{
@@ -67,6 +67,58 @@ namespace Config
 		CloseHandle(hFile);
 	}
 
+	static void SaveProfileSlot(int Slot)
+	{
+		wchar_t Path[64] = {};
+		swprintf_s(Path, L"config-profile-%d.cfg", Slot);
+
+		HANDLE hFile = CreateFileW(Path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+
+		if (hFile == INVALID_HANDLE_VALUE)
+		{
+			PipsiLog("Config: failed to save profile slot %d.", Slot);
+			return;
+		}
+
+		WriteFile(hFile, &Options, sizeof(Options), NULL, NULL);
+		CloseHandle(hFile);
+		PipsiLog("Config: saved profile slot %d.", Slot);
+	}
+
+	static void LoadProfileSlot(int Slot)
+	{
+		wchar_t Path[64] = {};
+		swprintf_s(Path, L"config-profile-%d.cfg", Slot);
+
+		HANDLE hFile = CreateFileW(Path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+
+		if (hFile == INVALID_HANDLE_VALUE)
+		{
+			PipsiLog("Config: profile slot %d does not exist.", Slot);
+			return;
+		}
+
+		OPTIONS Loaded = {};
+		DWORD BytesRead = 0;
+		LARGE_INTEGER FileSize = {};
+
+		const bool ReadOk = GetFileSizeEx(hFile, &FileSize) &&
+			FileSize.QuadPart == (LONGLONG)sizeof(Loaded) &&
+			ReadFile(hFile, &Loaded, sizeof(Loaded), &BytesRead, NULL) &&
+			BytesRead == sizeof(Loaded);
+
+		CloseHandle(hFile);
+
+		if (!ReadOk || Loaded.ConfigVersion != CurrentConfigVersion)
+		{
+			PipsiLog("Config: profile slot %d is invalid or from an older layout.", Slot);
+			return;
+		}
+
+		Options = Loaded;
+		PipsiLog("Config: loaded profile slot %d.", Slot);
+	}
+
 	static HOOK NtTerminateProcessHook = {};
 
 	static NTSTATUS NtTerminateProcessDetour(HANDLE ProcessHandle, NTSTATUS ExitStatus)
@@ -98,6 +150,30 @@ namespace Config
 		{
 			Options = OPTIONS{};
 			SaveConfig();
+		}
+
+		ImGui::Separator();
+		ImGui::TextDisabled("Profiles (separate from config.cfg)");
+
+		for (int Slot = 1; Slot <= 3; ++Slot)
+		{
+			ImGui::PushID(Slot);
+			ImGui::Text("Slot %d", Slot);
+			ImGui::SameLine();
+
+			if (ImGui::SmallButton("Save"))
+			{
+				SaveProfileSlot(Slot);
+			}
+
+			ImGui::SameLine();
+
+			if (ImGui::SmallButton("Load"))
+			{
+				LoadProfileSlot(Slot);
+			}
+
+			ImGui::PopID();
 		}
 
 		ImGui::EndGroupPanel();

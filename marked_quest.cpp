@@ -639,6 +639,24 @@ namespace MarkedQuest
 			Target.SubMissionID, Target.RuntimeID, (int)Target.WayPointType, Target.GroupID, Target.EntityID);
 	}
 
+	bool GetTrackedTargetEntity(RPG::GameCore::GameEntity** OutEntity)
+	{
+		if (!OutEntity)
+		{
+			return false;
+		}
+
+		QuestTarget Target = {};
+
+		if (FindQuestTarget(&Target) != LookupResult::Found || !Target.Entity)
+		{
+			return false;
+		}
+
+		*OutEntity = Target.Entity;
+		return true;
+	}
+
 	bool Setup()
 	{
 		return TRUE;

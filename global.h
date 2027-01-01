@@ -8,6 +8,7 @@ struct OPTIONS
 	float MenuCustomScaleValue = 1.0f;
 
 	bool FpsIndicator = TRUE;
+	bool FpsGraph = TRUE;
 
 	bool FovChanger = FALSE;
 	unsigned char FovChangerKey = 0;
@@ -17,6 +18,23 @@ struct OPTIONS
 	bool HideUi = FALSE;
 	unsigned char HideUiKey = 0;
 	bool HideUiKeyHeld = FALSE;
+	bool HideHud = FALSE;
+
+	bool Esp = FALSE;
+	unsigned char EspKey = 0;
+	bool EspKeyHeld = FALSE;
+	bool EspChests = TRUE;
+	bool EspCollectibles = TRUE;
+	bool EspPuzzles = TRUE;
+	bool EspNpcs = FALSE;
+	bool EspMonsters = FALSE;
+	bool EspQuestTarget = TRUE;
+	bool EspTracker = TRUE;
+	float EspMaxDistance = 120.0f;
+
+	bool SkinUnlocker = FALSE;
+	unsigned char SkinUnlockerKey = 0;
+	bool SkinUnlockerKeyHeld = FALSE;
 
 	bool FpsUnlocker = FALSE;
 	int FpsUnlockerValue = 120;
@@ -50,6 +68,9 @@ struct OPTIONS
 	bool Peeking = FALSE;
 
 	bool CritIndicator = FALSE;
+	bool CombatStats = FALSE;
+	unsigned char CombatStatsKey = 0;
+	bool CombatStatsKeyHeld = FALSE;
 
 	bool BattleSpeedChanger = FALSE;
 	unsigned char BattleSpeedChangerKey = 0;
@@ -67,12 +88,24 @@ struct OPTIONS
 	bool AutoLootChests = TRUE;
 	bool AutoLootOtherCollectibles = FALSE;
 	float AutoLootRange = 30.0f;
+	bool AutoLootContinuous = FALSE;
+	bool AutoLootReturnToStart = TRUE;
+
+	bool AutoInteract = FALSE;
+	unsigned char AutoInteractKey = 0;
+	bool AutoInteractKeyHeld = FALSE;
+	float AutoInteractRange = 3.0f;
+	float AutoInteractDelay = 0.7f;
+	bool AutoInteractIgnoreLoot = TRUE;
 
 	// Auto Dialogue
 	bool AutoDialogue = FALSE;
 	unsigned char AutoDialogueKey = 0;
 	bool AutoDialogueKeyHeld = FALSE;
 	float AutoDialogueDelay = 0.7f;
+	bool AutoDialogueChoice = FALSE;
+	int AutoDialogueChoiceIndex = 0;
+	char AutoDialogueChoiceKeyword[48] = {};
 
 	// Remove skip dialogue confirmation
 	bool RemoveSkipDialogueConfirm = FALSE;
@@ -87,6 +120,8 @@ struct OPTIONS
 
 	// Unlock Auto Battle
 	bool UnlockAutoBattle = FALSE;
+	bool AutoBattleAutoUltimate = FALSE;
+	bool AutoBattleInsertUltraAdvance = FALSE;
 
 	// Vacuum Monster
 	bool VacuumMonster = FALSE;
@@ -98,11 +133,19 @@ struct OPTIONS
 	bool AutoPuzzle = FALSE;
 	unsigned char AutoPuzzleKey = 0;
 	bool AutoPuzzleKeyHeld = FALSE;
+	bool AutoPuzzleCable = TRUE;
+	bool AutoPuzzleOptical = TRUE;
+	bool AutoPuzzleRubik = TRUE;
+	bool AutoPuzzleRotatePillar = TRUE;
+	bool AutoPuzzleInsertion = TRUE;
+	bool AutoPuzzleJigsaw = TRUE;
+	bool AutoPuzzleOracle = TRUE;
+	bool AutoPuzzleSuppressLocks = TRUE;
 
 	// Config schema version. Bumped when the saved option layout/defaults
 	// change; older config.cfg files are discarded and recreated with
 	// defaults instead of restoring stale menu/toggle state.
-	unsigned int ConfigVersion = 2;
+	unsigned int ConfigVersion = 3;
 };
 
 extern OPTIONS Options;

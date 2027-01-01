@@ -10,6 +10,7 @@
 #include "unitysdk/RPG/Client/SettingsPrefs.h"
 #include "unitysdk/RPG/Client/SystemOpenModule.h"
 #include "unitysdk/RPG/GameCore/BattleInstance.h"
+#include "unitysdk/RPG/GameCore/TurnBasedGameMode.h"
 
 namespace AutoBattle
 {
@@ -83,6 +84,15 @@ namespace AutoBattle
 		ImGui::BeginGroupPanel("Unlock Auto Battle");
 
 		ImGui::Checkbox("Enable", &Options.UnlockAutoBattle);
+
+		if (Options.UnlockAutoBattle)
+		{
+			ImGui::Indent();
+			ImGui::Checkbox("Auto Ultimate (AI flag)", &Options.AutoBattleAutoUltimate);
+			ImGui::SameLine();
+			ImGui::Checkbox("Insert Ultimate in advance", &Options.AutoBattleInsertUltraAdvance);
+			ImGui::Unindent();
+		}
 
 		ImGui::EndGroupPanel();
 	}
@@ -159,6 +169,18 @@ namespace AutoBattle
 			NextForceTick = 0;
 		}
 
+		RPG::GameCore::TurnBasedGameMode* Mode = BattleInstance->_TurnBasedGameMode;
+
+		if (Options.AutoBattleAutoUltimate)
+		{
+			Mode->AutoInsertUltraSkill = TRUE;
+		}
+
+		if (Options.AutoBattleInsertUltraAdvance)
+		{
+			Mode->InsertUltraAIInAdvance = TRUE;
+		}
+
 		if (AutoBattleConfirmed || ForceAttempts >= 3)
 		{
 			return;
@@ -201,6 +223,7 @@ namespace AutoBattle
 		{
 			AutoBattleConfirmed = true;
 		}
+
 	}
 
 	bool Setup()

@@ -174,7 +174,13 @@
     <ClInclude Include="skip_cutscene.h" />
     <ClInclude Include="phone_chat.h" />
 		<ClInclude Include="auto_loot.h" />
+		<ClInclude Include="auto_interact.h" />
 		<ClInclude Include="auto_puzzle.h" />
+		<ClInclude Include="bookmarks.h" />
+		<ClInclude Include="combat_stats.h" />
+		<ClInclude Include="esp.h" />
+		<ClInclude Include="log_viewer.h" />
+		<ClInclude Include="skin_unlocker.h" />
 		<ClInclude Include="auto_battle.h" />
 		<ClInclude Include="dialogue_tools.h" />
 		<ClInclude Include="infinite_technique.h" />
@@ -226,7 +232,13 @@
     <ClCompile Include="skip_cutscene.cpp" />
     <ClCompile Include="phone_chat.cpp" />
 		<ClCompile Include="auto_loot.cpp" />
+		<ClCompile Include="auto_interact.cpp" />
 		<ClCompile Include="auto_puzzle.cpp" />
+		<ClCompile Include="bookmarks.cpp" />
+		<ClCompile Include="combat_stats.cpp" />
+		<ClCompile Include="esp.cpp" />
+		<ClCompile Include="log_viewer.cpp" />
+		<ClCompile Include="skin_unlocker.cpp" />
 		<ClCompile Include="auto_battle.cpp" />
 		<ClCompile Include="dialogue_tools.cpp" />
 		<ClCompile Include="infinite_technique.cpp" />

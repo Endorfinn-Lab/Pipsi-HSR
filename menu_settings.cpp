@@ -4,6 +4,18 @@
 
 namespace MenuSettings
 {
+	struct HotkeyEntry
+	{
+		const char* Name;
+		unsigned char* Key;
+		bool* Held;
+	};
+
+	static bool IsSameKey(const HotkeyEntry& A, const HotkeyEntry& B)
+	{
+		return A.Key != B.Key && *A.Key != 0 && *A.Key == *B.Key;
+	}
+
 	void Menu()
 	{
 		ImGui::BeginGroupPanel("Menu Settings");
@@ -32,6 +44,81 @@ namespace MenuSettings
 			ImGui::SliderFloat("Value", &Options.MenuCustomScaleValue, 0.75f, 3.0f, "%.2f");
 
 			ImGui::Unindent();
+		}
+
+		ImGui::EndGroupPanel();
+
+		ImGui::BeginGroupPanel("Hotkeys");
+
+		HotkeyEntry Entries[] = {
+			{ "Menu", &Options.MenuKey, NULL },
+			{ "FOV Changer", &Options.FovChangerKey, &Options.FovChangerKeyHeld },
+			{ "Hide UI", &Options.HideUiKey, &Options.HideUiKeyHeld },
+			{ "Global Speed", &Options.GlobalSpeedChangerKey, &Options.GlobalSpeedChangerKeyHeld },
+			{ "Noclip", &Options.NoclipKey, &Options.NoclipKeyHeld },
+			{ "Free Camera", &Options.FreeCameraKey, &Options.FreeCameraKeyHeld },
+			{ "Battle Speed", &Options.BattleSpeedChangerKey, &Options.BattleSpeedChangerKeyHeld },
+			{ "Combat Stats", &Options.CombatStatsKey, &Options.CombatStatsKeyHeld },
+			{ "Auto Dialogue", &Options.AutoDialogueKey, &Options.AutoDialogueKeyHeld },
+			{ "Auto Interact", &Options.AutoInteractKey, &Options.AutoInteractKeyHeld },
+			{ "Teleport to Marked Quest", &Options.TeleportToQuestKey, &Options.TeleportToQuestKeyHeld },
+			{ "Vacuum Monster", &Options.VacuumMonsterKey, &Options.VacuumMonsterKeyHeld },
+			{ "Auto Puzzle", &Options.AutoPuzzleKey, &Options.AutoPuzzleKeyHeld },
+			{ "Skin Unlocker", &Options.SkinUnlockerKey, &Options.SkinUnlockerKeyHeld },
+		};
+
+		bool AnyConflict = false;
+
+		for (const HotkeyEntry& Entry : Entries)
+		{
+			const unsigned char Key = *Entry.Key;
+			const char* KeyName = Key == 0 ? "NONE" : Input::GetKeyName(Key);
+			bool Conflict = false;
+
+			for (const HotkeyEntry& Other : Entries)
+			{
+				if (IsSameKey(Entry, Other))
+				{
+					Conflict = true;
+					break;
+				}
+			}
+
+			if (Conflict)
+			{
+				AnyConflict = true;
+			}
+
+			ImGui::Text("%s:", Entry.Name);
+			ImGui::SameLine();
+
+			if (Conflict)
+			{
+				ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "%s (conflict)", KeyName ? KeyName : "UNKNOWN");
+			}
+			else if (Key == 0)
+			{
+				ImGui::TextDisabled("NONE");
+			}
+			else
+			{
+				ImGui::Text("%s", KeyName ? KeyName : "UNKNOWN");
+			}
+
+			if (Entry.Held && Key != 0)
+			{
+				ImGui::SameLine();
+				ImGui::TextDisabled("(%s)", *Entry.Held ? "HOLD" : "TOGGLE");
+			}
+		}
+
+		if (AnyConflict)
+		{
+			ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Duplicate bound keys detected - change one of the conflicting bindings.");
+		}
+		else
+		{
+			ImGui::TextDisabled("No conflicting bound keys.");
 		}
 
 		ImGui::EndGroupPanel();

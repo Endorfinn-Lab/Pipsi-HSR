@@ -698,6 +698,24 @@ namespace AutoLoot
 		CloseUiAttempts = 0;
 	}
 
+	bool IsChestEntityOpenableEntity(RPG::GameCore::GameEntity* Entity)
+	{
+		RPG::GameCore::PropComponent* Prop = GetEntityProp(Entity);
+		return Prop && IsChestOpenable(Prop);
+	}
+
+	bool IsCollectibleEntity(RPG::GameCore::GameEntity* Entity)
+	{
+		RPG::GameCore::PropComponent* Prop = GetEntityProp(Entity);
+		return Prop && IsOtherCollectible(Prop);
+	}
+
+	bool IsInteractablePropEntity(RPG::GameCore::GameEntity* Entity)
+	{
+		RPG::GameCore::PropComponent* Prop = GetEntityProp(Entity);
+		return Prop && HasInteractionAffordance(Prop);
+	}
+
 	void Menu()
 	{
 		ImGui::BeginGroupPanel("Auto Loot");
@@ -751,6 +769,20 @@ namespace AutoLoot
 				ImGui::SetTooltip("Time to wait after teleporting before pressing F. Increase this if lootables or their reward popups fail to open.");
 			}
 
+			ImGui::Checkbox("Collect All (continuous)", &Options.AutoLootContinuous);
+			ImGui::SameLine();
+			ImGui::TextDisabled("(?)");
+
+			if (ImGui::IsItemHovered())
+			{
+				ImGui::SetTooltip("Keeps sweeping automatically without re-enabling. After each sweep it rescans around your current position instead of returning to the starting point.");
+			}
+
+			if (!Options.AutoLootContinuous)
+			{
+				ImGui::Checkbox("Return to start", &Options.AutoLootReturnToStart);
+			}
+
 			ImGui::Spacing();
 			ImGui::TextWrapped("Status: %s", LootStatus);
 
@@ -770,7 +802,7 @@ namespace AutoLoot
 		{
 			if (RunStarted || PendingInteract || MovedFromOrigin || PendingCloseUi)
 			{
-				FinishRun(true);
+				FinishRun(Options.AutoLootReturnToStart || Options.AutoLootContinuous);
 			}
 
 			AttemptedChestIDs.clear();
@@ -1011,7 +1043,17 @@ namespace AutoLoot
 
 		if (!Loot)
 		{
-			FinishRun(true);
+			if (Options.AutoLootContinuous)
+			{
+				FinishRun(false);
+				AttemptedChestIDs.clear();
+				NextActionTick = Now + 1000;
+				LootStatus = "Collect All: rescanning for more lootables...";
+				LoggedEmptySweep = false;
+				return;
+			}
+
+			FinishRun(Options.AutoLootReturnToStart);
 			NextActionTick = Now + 3000;
 			LootStatus = "No more lootables in range.";
 

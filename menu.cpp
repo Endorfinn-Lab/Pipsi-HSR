@@ -66,6 +66,7 @@ namespace Menu
 	};
 
 	static int CurrentTab = 0;
+	static char SearchBuffer[64] = {};
 
 	static void OnFrame()
 	{
@@ -103,6 +104,11 @@ namespace Menu
 
 					if (ImGui::BeginChild("##MenuTabContent", ImVec2(0.0f, -FLT_MIN), ImGuiChildFlags_Borders))
 					{
+						ImGui::SetNextItemWidth(-FLT_MIN);
+						ImGui::InputTextWithHint("##MenuSearch", "Search features...", SearchBuffer, sizeof(SearchBuffer));
+						Cheat::SetMenuSearch(SearchBuffer);
+						ImGui::Separator();
+
 						switch (CurrentTab)
 						{
 						case 0:

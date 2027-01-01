@@ -11,6 +11,11 @@ namespace BattleSpeedChanger
 
 	static HOOK get_s_SimulationSpeedHook = {};
 
+	static bool IsBattlePhase(RPG::Client::GamePhaseType Phase)
+	{
+		return Phase == RPG::Client::GamePhaseType::Battle;
+	}
+
 	static System::Single get_s_SimulationSpeedDetour()
 	{
 		if (Options.BattleSpeedChanger && Input::GetKeyStateValue(Options.BattleSpeedChangerKey, Options.BattleSpeedChangerKeyHeld))
@@ -21,7 +26,7 @@ namespace BattleSpeedChanger
 			{
 				RPG::Client::GamePhaseType GamePhaseType = GamePhaseManager->get_CurrentGamePhaseType();
 
-				if (GamePhaseType == RPG::Client::GamePhaseType::Battle)
+				if (IsBattlePhase(GamePhaseType))
 				{
 					RPG::Client::BattleGamePhase* BattleGamePhase = (RPG::Client::BattleGamePhase*)GamePhaseManager->_CurrentPhase;
 
@@ -39,6 +44,14 @@ namespace BattleSpeedChanger
 							}
 						}
 					}
+				}
+
+				// BattleNew (real-time/defence mode) uses BattlePhaseNew, not
+				// BattleGamePhase, so it has no _BattleInstance. Speed only the
+				// global simulation for it and avoid the BattleGamePhase cast.
+				if (GamePhaseType == RPG::Client::GamePhaseType::BattleNew)
+				{
+					return Options.BattleSpeedChangerValue;
 				}
 			}
 		}
@@ -64,7 +77,7 @@ namespace BattleSpeedChanger
 		{
 			RPG::Client::GamePhaseType GamePhaseType = GamePhaseManager->_CurrentGamePhaseType_k__BackingField;
 
-			if (GamePhaseType == RPG::Client::GamePhaseType::Battle)
+			if (IsBattlePhase(GamePhaseType))
 			{
 				RPG::Client::BattleGamePhase* BattleGamePhase = (RPG::Client::BattleGamePhase*)GamePhaseManager->_CurrentPhase;
 
@@ -150,6 +163,31 @@ namespace BattleSpeedChanger
 			ImGui::Indent();
 
 			ImGui::SliderFloat("Speed", &Options.BattleSpeedChangerValue, 0.1f, 100.0f, "%.1f");
+
+			ImGui::TextDisabled("Presets:");
+			ImGui::SameLine();
+
+			const float Presets[] = { 2.0f, 5.0f, 10.0f, 20.0f };
+
+			for (int i = 0; i < IM_ARRAYSIZE(Presets); ++i)
+			{
+				ImGui::PushID(i);
+
+				char Label[16];
+				snprintf(Label, sizeof(Label), "%.0fx", Presets[i]);
+
+				if (ImGui::SmallButton(Label))
+				{
+					Options.BattleSpeedChangerValue = Presets[i];
+				}
+
+				ImGui::PopID();
+
+				if (i + 1 < IM_ARRAYSIZE(Presets))
+				{
+					ImGui::SameLine();
+				}
+			}
 
 			ImGui::Unindent();
 		}

@@ -158,6 +158,30 @@ namespace GlobalSpeedChanger
 			ImGui::SliderFloat("Speed", &Options.GlobalSpeedChangerValue, 0.1f, 50.0f, "%.1f");
 			ImGui::TextDisabled("Speeds walking, world simulation, and interface / UI time.");
 			ImGui::TextDisabled("Keeps running in dialogues and menus; use Battle Speed Changer in combat.");
+			ImGui::TextDisabled("Presets:");
+			ImGui::SameLine();
+
+			const float Presets[] = { 2.0f, 5.0f, 10.0f, 20.0f };
+
+			for (int i = 0; i < IM_ARRAYSIZE(Presets); ++i)
+			{
+				ImGui::PushID(i);
+
+				char Label[16];
+				snprintf(Label, sizeof(Label), "%.0fx", Presets[i]);
+
+				if (ImGui::SmallButton(Label))
+				{
+					Options.GlobalSpeedChangerValue = Presets[i];
+				}
+
+				ImGui::PopID();
+
+				if (i + 1 < IM_ARRAYSIZE(Presets))
+				{
+					ImGui::SameLine();
+				}
+			}
 
 			ImGui::Unindent();
 		}

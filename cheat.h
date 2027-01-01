@@ -7,6 +7,8 @@ namespace Cheat
 	void MenuBattle();
 	void MenuVisuals();
 	void MenuMisc();
+	void SetMenuSearch(const char* Search);
+	bool MenuMatchesSearch(const char* Keywords);
 
 	void BeforeFrame();
 	void OnFrame();

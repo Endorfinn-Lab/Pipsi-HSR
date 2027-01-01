@@ -6,9 +6,15 @@
 #include "unitysdk/RPG/Client/GamePhaseManager.h"
 #include "unitysdk/RPG/Client/GlobalVars.h"
 #include "unitysdk/RPG/Client/ModuleManager.h"
+#include "unitysdk/RPG/Client/NotifyManager.h"
+#include "unitysdk/RPG/Client/NotifyType.h"
 #include "unitysdk/RPG/Client/PerformanceSkipUtils.h"
 #include "unitysdk/RPG/Client/TalkModule.h"
+#include "unitysdk/RPG/Client/TalkOptionData.h"
+#include "unitysdk/RPG/Client/TextID.h"
 #include "unitysdk/System/Action_1.h"
+#include "unitysdk/System/Collections/Generic/List_1.h"
+#include <cwctype>
 
 namespace DialogueTools
 {
@@ -88,6 +94,164 @@ namespace DialogueTools
 		Inputs[1].ki.dwFlags = KEYEVENTF_KEYUP;
 
 		return SendInput(2, Inputs, sizeof(INPUT)) == 2;
+	}
+
+	static bool WideContainsNoCase(System::String* String, const wchar_t* Needle)
+	{
+		if (!String || String->m_stringLength <= 0 || !Needle || !Needle[0])
+		{
+			return false;
+		}
+
+		const wchar_t* Haystack = &String->m_firstChar;
+		const size_t NeedleLength = wcslen(Needle);
+		const int Length = String->m_stringLength;
+
+		for (int i = 0; i + (int)NeedleLength <= Length; ++i)
+		{
+			size_t j = 0;
+
+			while (j < NeedleLength && towlower(Haystack[i + j]) == towlower(Needle[j]))
+			{
+				++j;
+			}
+
+			if (j == NeedleLength)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	static void UpdateAutoChoice()
+	{
+		static unsigned int LatchedSignature = 0;
+		static bool ChoiceLatched = false;
+		static DWORD NextChoiceTick = 0;
+
+		if (!Options.AutoDialogueChoice)
+		{
+			ChoiceLatched = false;
+			return;
+		}
+
+		if (!IsAdventurePhase())
+		{
+			ChoiceLatched = false;
+			return;
+		}
+
+		RPG::Client::DialogueManager* DialogueManager = GetDialogueManager();
+
+		if (!DialogueManager || !DialogueManager->get_IsInDialog() || DialogueManager->get_IsInPerformance())
+		{
+			ChoiceLatched = false;
+			return;
+		}
+
+		if (!IsGameForeground())
+		{
+			return;
+		}
+
+		RPG::Client::TalkModule* TalkModule = GetTalkModule();
+
+		if (!TalkModule || !TalkModule->get_IsWaitingChoice() || TalkModule->get__IsWaitingTalkEvent() ||
+			TalkModule->_IsWaitingMissionData)
+		{
+			ChoiceLatched = false;
+			return;
+		}
+
+		System::Collections::Generic::List_1<RPG::Client::TalkOptionData*>* OptionsList = TalkModule->GetCurrentOptionDataList();
+
+		if (!OptionsList || !OptionsList->_items || OptionsList->_size <= 0)
+		{
+			return;
+		}
+
+		unsigned int Signature = 2166136261u ^ (unsigned int)OptionsList->_size;
+
+		for (int i = 0; i < OptionsList->_size; ++i)
+		{
+			RPG::Client::TalkOptionData* Item = OptionsList->_items->vector[i];
+			Signature = (Signature ^ (unsigned int)(Item ? Item->InfoIndex : 0)) * 16777619u;
+		}
+
+		if (ChoiceLatched && Signature == LatchedSignature && (LONG)(GetTickCount() - NextChoiceTick) < 0)
+		{
+			return;
+		}
+
+		ChoiceLatched = true;
+		LatchedSignature = Signature;
+		NextChoiceTick = GetTickCount() + 900;
+
+		int ChosenInfoIndex = -1;
+		int ChosenPosition = -1;
+		wchar_t Keyword[48] = {};
+
+		if (Options.AutoDialogueChoiceKeyword[0])
+		{
+			MultiByteToWideChar(CP_UTF8, 0, Options.AutoDialogueChoiceKeyword, -1, Keyword, (int)_countof(Keyword));
+
+			for (int i = 0; i < OptionsList->_size; ++i)
+			{
+				RPG::Client::TalkOptionData* Item = OptionsList->_items->vector[i];
+
+				if (Item && WideContainsNoCase(Item->Text.ToString(), Keyword))
+				{
+					ChosenInfoIndex = Item->InfoIndex;
+					ChosenPosition = i;
+					break;
+				}
+			}
+		}
+
+		if (ChosenInfoIndex < 0 && Options.AutoDialogueChoiceIndex >= 0 && Options.AutoDialogueChoiceIndex < OptionsList->_size)
+		{
+			RPG::Client::TalkOptionData* Item = OptionsList->_items->vector[Options.AutoDialogueChoiceIndex];
+
+			if (Item)
+			{
+				ChosenInfoIndex = Item->InfoIndex;
+				ChosenPosition = Options.AutoDialogueChoiceIndex;
+			}
+		}
+
+		if (ChosenInfoIndex < 0)
+		{
+			ChosenInfoIndex = TalkModule->GetCurrentSkipDefaultOptionIndex();
+		}
+
+		if (ChosenInfoIndex < 0)
+		{
+			return;
+		}
+
+		Il2CppClass* Int32Class = UnitySDK::FromName("System", "Int32");
+
+		if (!Int32Class)
+		{
+			PipsiLog("DialogueTools: could not resolve System.Int32 for auto choice.");
+			return;
+		}
+
+		int Value = ChosenInfoIndex;
+		typedef void* (*BoxFn)(Il2CppClass*, void*);
+		void* Boxed = ((BoxFn)((PBYTE)hIl2Cpp + 0x3FC8CC0))(Int32Class, &Value);
+
+		if (!Boxed)
+		{
+			PipsiLog("DialogueTools: failed to box dialogue option index.");
+			return;
+		}
+
+		RPG::Client::NotifyManager::Notify(RPG::Client::NotifyType::TalkChooseOption, (System::Object*)Boxed, TRUE);
+		RPG::Client::NotifyManager::Notify(RPG::Client::NotifyType::ClearTalkOption, NULL, TRUE);
+		PipsiLog("DialogueTools: auto-selected dialogue option infoIndex=%d position=%d.", ChosenInfoIndex, ChosenPosition);
 	}
 
 	static void UpdateAutoDialogue()
@@ -197,6 +361,28 @@ namespace DialogueTools
 			ImGui::Unindent();
 		}
 
+		ImGui::Separator();
+		ImGui::Checkbox("Auto Choose option", &Options.AutoDialogueChoice);
+
+		if (Options.AutoDialogueChoice)
+		{
+			ImGui::Indent();
+			ImGui::InputInt("Choice position (0-based)", &Options.AutoDialogueChoiceIndex, 1, 1);
+
+			if (Options.AutoDialogueChoiceIndex < 0)
+			{
+				Options.AutoDialogueChoiceIndex = 0;
+			}
+			else if (Options.AutoDialogueChoiceIndex > 15)
+			{
+				Options.AutoDialogueChoiceIndex = 15;
+			}
+
+			ImGui::InputTextWithHint("##AutoChoiceKeyword", "Keyword match (overrides position)", Options.AutoDialogueChoiceKeyword, sizeof(Options.AutoDialogueChoiceKeyword));
+			ImGui::TextDisabled("Falls back to the game's default option if nothing matches.");
+			ImGui::Unindent();
+		}
+
 		ImGui::EndGroupPanel();
 
 		ImGui::BeginGroupPanel("Remove Skip Confirmation");
@@ -223,6 +409,7 @@ namespace DialogueTools
 
 	void Update()
 	{
+		UpdateAutoChoice();
 		UpdateAutoDialogue();
 	}
 
