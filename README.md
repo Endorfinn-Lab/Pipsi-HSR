@@ -176,7 +176,7 @@ Auto Puzzle also exposes per-type checkboxes (Cable, Optical, Rubik, Rotate Pill
 # Diagnostics
 
 - Adventure features require the game to be in **Adventure** mode. Noclip also pauses while full-screen/UI locks or dialogues are active. Global Speed intentionally keeps running through dialogues, menus and UI/fullscreen/pause locks.
-- Global Speed applies outside combat; use **Battle Speed Changer** for combat. **Walk Speed** drives the local player's reference speed, **World Speed** drives the game's simulation speed hook, and **UI Speed** drives `Time.timeScale` (for `Time.deltaTime`-based UI) plus the `UIManager.Tick` hook. `Time.deltaTime`-driven UI without the `UIManager.Tick` path still follows World Speed.
+- Global Speed applies outside combat; use **Battle Speed Changer** for combat. **Walk Speed** drives the local player's reference speed, **World Speed** drives the game's simulation speed hook and sets `Time.timeScale`, and **UI Speed** drives the `UIManager.Tick` hook. `Time.deltaTime`-driven UI without the `UIManager.Tick` path still follows World Speed.
 - **BattleNew** (real-time/defence mode) uses `BattlePhaseNew`, not `BattleGamePhase`; Battle Speed Changer only scales its global simulation speed and does not dereference a battle instance for that phase.
 - The DLL waits for the engine to finish initializing before installing game hooks. Hook setup retries once per second if a target is not ready.
 - ESP/tracker and Combat Stats run snapshots on the main thread; marker drawing and the stats window are render-only and do not capture input.
