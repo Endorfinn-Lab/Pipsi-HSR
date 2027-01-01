@@ -5,7 +5,7 @@
 namespace Config
 {
 	static bool ConfigLoaded = false;
-	static constexpr unsigned int CurrentConfigVersion = 4;
+	static constexpr unsigned int CurrentConfigVersion = 5;
 
 	static void SaveConfig()
 	{
@@ -130,7 +130,7 @@ namespace Config
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Config");
+		ImGui::BeginRiskyPanel("Config", "LOW");
 
 		if (ImGui::Button("Save"))
 		{

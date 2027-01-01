@@ -81,7 +81,7 @@ namespace AutoBattle
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Unlock Auto Battle");
+		ImGui::BeginRiskyPanel("Unlock Auto Battle", "MED");
 
 		ImGui::Checkbox("Enable", &Options.UnlockAutoBattle);
 

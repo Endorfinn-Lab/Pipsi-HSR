@@ -523,7 +523,7 @@ namespace MarkedQuest
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Teleport to Marked Quest");
+		ImGui::BeginRiskyPanel("Teleport to Marked Quest", "MED");
 
 		ImGui::Checkbox("Enable", &Options.TeleportToQuest);
 		ImGui::SameLine();

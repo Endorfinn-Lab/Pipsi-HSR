@@ -50,8 +50,21 @@ namespace PhoneChat
 		System::UInt32 ItemID = Result->vector[0];
 		DWORD Now = GetTickCount();
 
+		float Delay = Options.PhoneReplyDelay;
+
+		if (Delay < 0.05f)
+		{
+			Delay = 0.05f;
+		}
+		else if (Delay > 3.0f)
+		{
+			Delay = 3.0f;
+		}
+
+		const DWORD CooldownMs = (DWORD)(Delay * 1000.0f);
+
 		// Avoid submitting the same reply repeatedly while the previous choice is still being confirmed.
-		if (ItemID != 0 && (ItemID != LastReplyItemID || Now - LastReplyTick >= 1000))
+		if (ItemID != 0 && (ItemID != LastReplyItemID || Now - LastReplyTick >= CooldownMs))
 		{
 			RPG::Client::ModuleManager** ModuleManager = RPG::Client::GlobalVars::StaticGet_s_ModuleManager();
 
@@ -69,7 +82,7 @@ namespace PhoneChat
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Phone Chat");
+		ImGui::BeginRiskyPanel("Phone Chat", "MED");
 
 		ImGui::Checkbox("Skip Chat Delay", &Options.PhoneSkipChatDelay);
 		ImGui::SameLine();
@@ -88,6 +101,23 @@ namespace PhoneChat
 		{
 			ImGui::SetTooltip("Automatically selects the first available reply option in phone messages.");
 		}
+
+		if (Options.PhoneAutoReply)
+		{
+			ImGui::Indent();
+			ImGui::SliderFloat("Auto-reply delay", &Options.PhoneReplyDelay, 0.05f, 3.0f, "%.2f s");
+			ImGui::SameLine();
+			ImGui::TextDisabled("(?)");
+
+			if (ImGui::IsItemHovered())
+			{
+				ImGui::SetTooltip("Time before retrying the same auto reply. Lower is faster; increase it if replies are sent twice or before the message is ready.");
+			}
+
+			ImGui::Unindent();
+		}
+
+		ImGui::TextDisabled("Skip Chat Delay forces phone typing/wait time to 0.");
 
 		ImGui::EndGroupPanel();
 	}

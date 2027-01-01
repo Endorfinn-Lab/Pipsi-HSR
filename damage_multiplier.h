@@ -1,7 +1,7 @@
 #pragma once
 #include <windows.h>
 
-namespace SkinUnlocker
+namespace DamageMultiplier
 {
 	void Menu();
 	void BeforeFrame();

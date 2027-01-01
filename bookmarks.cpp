@@ -225,7 +225,7 @@ namespace Bookmarks
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Teleport Bookmarks");
+		ImGui::BeginRiskyPanel("Teleport Bookmarks", "MED");
 
 		ImGui::TextDisabled("Save your current position and teleport back later.");
 		ImGui::SetNextItemWidth(220.0f);

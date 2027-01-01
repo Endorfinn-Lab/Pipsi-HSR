@@ -745,9 +745,9 @@ namespace AutoLoot
 		{
 			Range = 1.0f;
 		}
-		else if (Range > 10.0f)
+		else if (Range > 20.0f)
 		{
-			Range = 10.0f;
+			Range = 20.0f;
 		}
 
 		RPG::GameCore::GameEntity* Loot = FindNearestLootOnFoot(PlayerPosition, Range);
@@ -868,9 +868,11 @@ namespace AutoLoot
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Auto Loot");
+		ImGui::BeginRiskyPanel("Auto Loot", "MED");
 
 		ImGui::Checkbox("Enable", &Options.AutoLoot);
+		ImGui::SameLine();
+		ImGui::Hotkey("##AutoLootHotkey", &Options.AutoLootKey, &Options.AutoLootKeyHeld);
 		ImGui::SameLine();
 		ImGui::TextDisabled("(?)");
 
@@ -930,7 +932,14 @@ namespace AutoLoot
 
 			if (Options.AutoLootOnFoot)
 			{
-				ImGui::SliderFloat("On-foot range", &Options.AutoLootOnFootRange, 1.0f, 10.0f, "%.1f m");
+				ImGui::SliderFloat("On-foot range", &Options.AutoLootOnFootRange, 1.0f, 20.0f, "%.1f m");
+				ImGui::SameLine();
+				ImGui::TextDisabled("(?)");
+
+				if (ImGui::IsItemHovered())
+				{
+					ImGui::SetTooltip("Maximum distance for pressing F without teleporting. The player must still be close enough for the game's interaction prompt; larger ranges only widen the search.");
+				}
 			}
 
 			ImGui::Checkbox("Collect All (continuous)", &Options.AutoLootContinuous);
@@ -962,7 +971,7 @@ namespace AutoLoot
 
 	void Update()
 	{
-		if (!Options.AutoLoot)
+		if (!Options.AutoLoot || !Input::GetKeyStateValue(Options.AutoLootKey, Options.AutoLootKeyHeld))
 		{
 			if (RunStarted || PendingInteract || MovedFromOrigin || PendingCloseUi)
 			{

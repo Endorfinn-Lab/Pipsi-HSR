@@ -77,7 +77,7 @@ namespace CombatStats
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Combat Stats / Damage Meter");
+		ImGui::BeginRiskyPanel("Combat Stats / Damage Meter", "LOW");
 
 		ImGui::Checkbox("Enable", &Options.CombatStats);
 		ImGui::SameLine();

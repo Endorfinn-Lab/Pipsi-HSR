@@ -61,7 +61,7 @@ namespace VersionInfo
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Version & Updates");
+		ImGui::BeginRiskyPanel("Version & Updates", "LOW");
 
 		ImGui::Text("Game version: %s", GameVersion.c_str());
 		ImGui::Text("Cheat SDK: %s", PIPSI_SDK_VERSION);

@@ -73,7 +73,7 @@ namespace InfiniteTechnique
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Infinite Technique");
+		ImGui::BeginRiskyPanel("Infinite Technique", "MED");
 
 		ImGui::Checkbox("Enable", &Options.InfiniteTechnique);
 		ImGui::SameLine();

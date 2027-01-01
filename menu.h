@@ -4,4 +4,5 @@
 namespace Menu
 {
 	bool Setup();
+	void SetCurrentTab(int Tab);
 }

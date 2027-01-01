@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include <cstring>
+
 #include "imgui_user.h"
 
 #include "imgui_internal.h"
@@ -14,7 +16,7 @@ namespace ImGui
 
 	static ImVector<GroupPanelHeaderBounds> GroupPanelStack;
 
-	void BeginGroupPanel(const char* label, const ImVec2& size)
+	void BeginGroupPanel(const char* label, const ImVec2& size, const char* risk)
 	{
 		ImGuiContext& G = *GImGui;
 		ImGuiWindow* Window = G.CurrentWindow;
@@ -55,6 +57,42 @@ namespace ImGui
 		ImGui::TextUnformatted(label);
 
 		ImRect LeftRect = { ImGui::GetItemRectMin(), ImGui::GetItemRectMax() };
+
+		if (risk && risk[0])
+		{
+			ImU32 BadgeBg = IM_COL32(38, 150, 84, 255);
+			ImU32 BadgeFg = IM_COL32(255, 255, 255, 255);
+			const char* Tip = "Low risk: visual/client-side or easily reversible.";
+
+			if (strcmp(risk, "HIGH") == 0)
+			{
+				BadgeBg = IM_COL32(186, 42, 46, 255);
+				Tip = "High risk: may change server-side state, story/quest progress, or account behavior. Use at your own risk.";
+			}
+			else if (strcmp(risk, "MED") == 0 || strcmp(risk, "MEDIUM") == 0)
+			{
+				BadgeBg = IM_COL32(176, 112, 18, 255);
+				Tip = "Medium risk: changes gameplay, movement, or progress; use caution.";
+			}
+
+			const float BadgeScale = ImGui::GetStyle().FontScaleDpi;
+			ImVec2 RiskTextSize = ImGui::CalcTextSize(risk);
+			ImVec2 BadgeMin(LeftRect.Max.x + 10.0f * BadgeScale, LeftRect.Min.y + 1.0f * BadgeScale);
+			ImVec2 BadgeMax(BadgeMin.x + RiskTextSize.x + 12.0f * BadgeScale, BadgeMin.y + RiskTextSize.y + 3.0f * BadgeScale);
+			ImDrawList* WindowDrawList = ImGui::GetWindowDrawList();
+			WindowDrawList->AddRectFilled(BadgeMin, BadgeMax, BadgeBg, 4.0f * BadgeScale);
+			WindowDrawList->AddText(ImVec2(BadgeMin.x + 6.0f * BadgeScale, BadgeMin.y + 1.0f * BadgeScale), BadgeFg, risk);
+
+			if (ImGui::IsMouseHoveringRect(LeftRect.Min, ImVec2(BadgeMax.x, LeftRect.Max.y)))
+			{
+				ImGui::SetTooltip("%s", Tip);
+			}
+
+			// Extend the header line cut-out so the panel border does not run
+			// through the risk chip.
+			LeftRect.Max.x = BadgeMax.x + 4.0f * BadgeScale;
+		}
+
 		ImVec2 RightMax = ImVec2(GroupPanelPos.x + EffectiveSize.x - FrameHeight, LeftRect.Max.y);
 		ImRect RightRect = { { RightMax.x, LeftRect.Min.x }, RightMax };
 
@@ -161,6 +199,11 @@ namespace ImGui
 		ImGui::Dummy(ImVec2(0.0f, 0.0f));
 
 		ImGui::PopID();
+	}
+
+	void BeginRiskyPanel(const char* label, const char* risk)
+	{
+		BeginGroupPanel(label, ImVec2(-FLT_MIN, 0.0f), risk);
 	}
 
 	void Hotkey(const char* label, unsigned char* p_key, bool* p_held)

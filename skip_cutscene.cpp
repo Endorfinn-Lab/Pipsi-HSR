@@ -85,7 +85,7 @@ namespace SkipCutscene
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Skip Cutscene");
+		ImGui::BeginRiskyPanel("Skip Cutscene", "MED");
 
 		ImGui::Checkbox("Enable", &Options.SkipCutscene);
 		ImGui::SameLine();

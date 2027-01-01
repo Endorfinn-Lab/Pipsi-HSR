@@ -44,7 +44,7 @@ namespace Peeking
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Peeking");
+		ImGui::BeginRiskyPanel("Peeking", "LOW");
 
 		ImGui::Checkbox("Enable", &Options.Peeking);
 

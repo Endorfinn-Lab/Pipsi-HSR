@@ -184,7 +184,7 @@ namespace AutoInteract
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Auto Interact (F)");
+		ImGui::BeginRiskyPanel("Auto Interact (F)", "MED");
 
 		ImGui::Checkbox("Enable", &Options.AutoInteract);
 		ImGui::SameLine();

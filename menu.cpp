@@ -59,14 +59,24 @@ namespace Menu
 
 	static const char* TabNames[] =
 	{
+		"Home",
 		"Adventure",
 		"Battle",
+		"Movement",
 		"Visuals",
 		"Misc"
 	};
 
 	static int CurrentTab = 0;
 	static char SearchBuffer[64] = {};
+
+	void SetCurrentTab(int Tab)
+	{
+		if (Tab >= 0 && Tab < IM_ARRAYSIZE(TabNames))
+		{
+			CurrentTab = Tab;
+		}
+	}
 
 	static void OnFrame()
 	{
@@ -76,7 +86,7 @@ namespace Menu
 			{
 				float Scale = Options.MenuCustomScale ? Options.MenuCustomScaleValue : 1.0f;
 				float Width = 1180.0f * Scale;
-				float Height = 740.0f * Scale;
+				float Height = 760.0f * Scale;
 				ImVec2 Display = ImGui::GetIO().DisplaySize;
 
 				if (Width > Display.x * 0.96f) Width = Display.x * 0.96f;
@@ -84,13 +94,35 @@ namespace Menu
 
 				ImGui::SetNextWindowSize(ImVec2(Width, Height), ImGuiCond_FirstUseEver);
 
-				if (ImGui::Begin("Pipsi-HSR | " __DATE__))
+				if (ImGui::Begin("Pipsi-HSR " PIPSI_VERSION " | Endorfinn-Lab"))
 				{
-					if (ImGui::BeginListBox("##MenuTabs", ImVec2(ImGui::GetWindowWidth() / 5.0f, -FLT_MIN)))
+					ImGui::TextColored(ImVec4(0.62f, 0.82f, 1.0f, 1.0f), "Pipsi-HSR " PIPSI_VERSION);
+					ImGui::TextDisabled("Menu: %s | Panic: %s", Options.MenuKey == 0 ? "NONE" : (Input::GetKeyName(Options.MenuKey) ? Input::GetKeyName(Options.MenuKey) : "UNKNOWN"), Options.PanicKey == 0 ? "NONE" : (Input::GetKeyName(Options.PanicKey) ? Input::GetKeyName(Options.PanicKey) : "UNKNOWN"));
+					ImGui::Separator();
+
+					ImGui::BeginChild("##MenuSidebar", ImVec2(ImGui::GetWindowWidth() / 5.0f, -FLT_MIN), ImGuiChildFlags_None);
+
+					if (ImGui::BeginListBox("##MenuTabs", ImVec2(-FLT_MIN, -FLT_MIN)))
 					{
 						for (int i = 0; i < IM_ARRAYSIZE(TabNames); i++)
 						{
-							if (ImGui::Selectable(TabNames[i], CurrentTab == i))
+							char Label[64];
+							const int Count = Cheat::CountActiveFeaturesInTab(i);
+
+							if (i == 0)
+							{
+								snprintf(Label, sizeof(Label), "%s", TabNames[i]);
+							}
+							else if (Count > 0)
+							{
+								snprintf(Label, sizeof(Label), "%s  (%d)", TabNames[i], Count);
+							}
+							else
+							{
+								snprintf(Label, sizeof(Label), "%s", TabNames[i]);
+							}
+
+							if (ImGui::Selectable(Label, CurrentTab == i))
 							{
 								CurrentTab = i;
 							}
@@ -99,32 +131,87 @@ namespace Menu
 						ImGui::EndListBox();
 					}
 
-					ImGui::SameLine();
+					ImGui::EndChild();
 
+					ImGui::SameLine();
 
 					if (ImGui::BeginChild("##MenuTabContent", ImVec2(0.0f, -FLT_MIN), ImGuiChildFlags_Borders))
 					{
-						ImGui::SetNextItemWidth(-FLT_MIN);
+						const char* PanicName = "NONE";
+
+						if (Options.PanicKey != 0)
+						{
+							const char* Name = Input::GetKeyName(Options.PanicKey);
+							PanicName = Name ? Name : "UNKNOWN";
+						}
+
+						ImGui::TextColored(ImVec4(0.62f, 0.82f, 1.0f, 1.0f), "Pipsi-HSR " PIPSI_VERSION);
+						ImGui::SameLine();
+						ImGui::TextDisabled("|");
+						ImGui::SameLine();
+						ImGui::Text("Active: %d", Cheat::CountActiveFeatures());
+						ImGui::SameLine();
+						ImGui::TextDisabled("|");
+						ImGui::SameLine();
+						ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.45f, 1.0f), "Panic: %s", PanicName);
+
+						if (ImGui::IsItemHovered())
+						{
+							ImGui::SetTooltip("Panic key (%s) or the red button on Home disables every feature toggle instantly.", PanicName);
+						}
+
+						ImGui::SameLine();
+						ImGui::TextDisabled("| Search scans all tabs");
+
+						bool Searching = SearchBuffer[0] != '\0';
+						const float SearchWidth = ImGui::GetContentRegionAvail().x - (Searching ? 62.0f : 0.0f);
+						ImGui::SetNextItemWidth(SearchWidth > 80.0f ? SearchWidth : -FLT_MIN);
 						ImGui::InputTextWithHint("##MenuSearch", "Search features...", SearchBuffer, sizeof(SearchBuffer));
+
+						if (Searching)
+						{
+							ImGui::SameLine();
+
+							if (ImGui::SmallButton("Clear"))
+							{
+								SearchBuffer[0] = '\0';
+								Searching = false;
+							}
+						}
+
 						Cheat::SetMenuSearch(SearchBuffer);
 						ImGui::Separator();
 
-						switch (CurrentTab)
+						if (Searching)
 						{
-						case 0:
-							Cheat::MenuAdventure();
-							break;
-						case 1:
-							Cheat::MenuBattle();
-							break;
-						case 2:
-							Cheat::MenuVisuals();
-							break;
-						case 3:
-							Cheat::MenuMisc();
-							break;
-						default:
-							break;
+							ImGui::TextDisabled("Search results across all tabs");
+							Cheat::MenuAll();
+						}
+						else
+						{
+							switch (CurrentTab)
+							{
+							case 0:
+								Cheat::MenuHome();
+								break;
+							case 1:
+								Cheat::MenuAdventure();
+								break;
+							case 2:
+								Cheat::MenuBattle();
+								break;
+							case 3:
+								Cheat::MenuMovement();
+								break;
+							case 4:
+								Cheat::MenuVisuals();
+								break;
+							case 5:
+								Cheat::MenuMisc();
+								break;
+							default:
+								break;
+							}
 						}
 					}
 

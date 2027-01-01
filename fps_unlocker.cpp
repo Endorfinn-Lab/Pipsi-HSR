@@ -23,7 +23,7 @@ namespace FpsUnlocker
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("FPS Unlocker");
+		ImGui::BeginRiskyPanel("FPS Unlocker", "LOW");
 
 		ImGui::Checkbox("Enable", &Options.FpsUnlocker);
 

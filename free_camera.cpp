@@ -137,7 +137,7 @@ namespace FreeCamera
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Free Camera");
+		ImGui::BeginRiskyPanel("Free Camera", "LOW");
 
 		ImGui::Checkbox("Enable", &Options.FreeCamera);
 		ImGui::SameLine();

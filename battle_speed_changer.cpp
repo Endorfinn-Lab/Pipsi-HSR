@@ -152,7 +152,7 @@ namespace BattleSpeedChanger
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Battle Speed Changer");
+		ImGui::BeginRiskyPanel("Battle Speed Changer", "MED");
 
 		ImGui::Checkbox("Enable", &Options.BattleSpeedChanger);
 		ImGui::SameLine();

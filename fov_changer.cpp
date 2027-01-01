@@ -18,7 +18,7 @@ namespace FovChanger
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("FOV Changer");
+		ImGui::BeginRiskyPanel("FOV Changer", "LOW");
 
 		ImGui::Checkbox("Enable", &Options.FovChanger);
 		ImGui::SameLine();

@@ -166,7 +166,7 @@ namespace VacuumMonster
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Vacuum Monster");
+		ImGui::BeginRiskyPanel("Vacuum Monster", "MED");
 
 		ImGui::Checkbox("Enable", &Options.VacuumMonster);
 		ImGui::SameLine();

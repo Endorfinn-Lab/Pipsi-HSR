@@ -157,7 +157,7 @@ namespace AutoPuzzle
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Auto Puzzle");
+		ImGui::BeginRiskyPanel("Auto Puzzle", "MED");
 
 		ImGui::Checkbox("Enable", &Options.AutoPuzzle);
 		ImGui::SameLine();

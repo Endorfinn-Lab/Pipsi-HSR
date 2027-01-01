@@ -26,7 +26,7 @@ namespace FpsIndicator
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("FPS Indicator");
+		ImGui::BeginRiskyPanel("FPS Indicator", "LOW");
 
 		ImGui::Checkbox("Enable", &Options.FpsIndicator);
 

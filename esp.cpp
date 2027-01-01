@@ -324,7 +324,7 @@ namespace Esp
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("ESP / Markers");
+		ImGui::BeginRiskyPanel("ESP / Markers", "LOW");
 
 		ImGui::Checkbox("Enable", &Options.Esp);
 		ImGui::SameLine();
@@ -352,6 +352,16 @@ namespace Esp
 			ImGui::Checkbox("Quest target", &Options.EspQuestTarget);
 			ImGui::SliderFloat("Max distance", &Options.EspMaxDistance, 10.0f, 300.0f, "%.0f m");
 			ImGui::Checkbox("Show tracker", &Options.EspTracker);
+			ImGui::SameLine();
+			ImGui::Checkbox("Lines to markers", &Options.EspLines);
+			ImGui::SameLine();
+			ImGui::TextDisabled("(?)");
+
+			if (ImGui::IsItemHovered())
+			{
+				ImGui::SetTooltip("Draws a line from the bottom-center of the screen to each on-screen marker.");
+			}
+
 			ImGui::Unindent();
 		}
 
@@ -389,6 +399,24 @@ namespace Esp
 		{
 			ImDrawList* DrawList = ImGui::GetBackgroundDrawList();
 			ImVec2 Display = ImGui::GetIO().DisplaySize;
+			ImVec2 LineOrigin(Display.x * 0.5f, Display.y);
+
+			if (Options.EspLines)
+			{
+				for (int i = 0; i < LocalCount; ++i)
+				{
+					const Marker& Item = LocalMarkers[i];
+					ImVec2 Pos(Item.Nx * Display.x, (1.0f - Item.Ny) * Display.y);
+
+					if (Pos.x < 0.0f || Pos.x > Display.x || Pos.y < 0.0f || Pos.y > Display.y)
+					{
+						continue;
+					}
+
+					ImU32 LineColor = (KindColor(Item.Kind) & 0x00FFFFFFu) | (150u << IM_COL32_A_SHIFT);
+					DrawList->AddLine(LineOrigin, Pos, LineColor, 1.25f);
+				}
+			}
 
 			for (int i = 0; i < LocalCount; ++i)
 			{

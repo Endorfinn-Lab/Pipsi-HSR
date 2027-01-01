@@ -18,7 +18,7 @@ namespace MenuSettings
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Menu Settings");
+		ImGui::BeginRiskyPanel("Menu Settings", "LOW");
 
 		ImGui::Text("Menu Key:");
 		ImGui::SameLine();
@@ -71,7 +71,7 @@ namespace MenuSettings
 
 		ImGui::EndGroupPanel();
 
-		ImGui::BeginGroupPanel("Hotkeys");
+		ImGui::BeginRiskyPanel("Hotkeys", "LOW");
 
 		HotkeyEntry Entries[] = {
 			{ "Menu", &Options.MenuKey, NULL },
@@ -82,13 +82,14 @@ namespace MenuSettings
 			{ "Noclip", &Options.NoclipKey, &Options.NoclipKeyHeld },
 			{ "Free Camera", &Options.FreeCameraKey, &Options.FreeCameraKeyHeld },
 			{ "Battle Speed", &Options.BattleSpeedChangerKey, &Options.BattleSpeedChangerKeyHeld },
+			{ "Damage Multiplier", &Options.DamageMultiplierKey, &Options.DamageMultiplierKeyHeld },
 			{ "Combat Stats", &Options.CombatStatsKey, &Options.CombatStatsKeyHeld },
 			{ "Auto Dialogue", &Options.AutoDialogueKey, &Options.AutoDialogueKeyHeld },
+			{ "Auto Loot", &Options.AutoLootKey, &Options.AutoLootKeyHeld },
 			{ "Auto Interact", &Options.AutoInteractKey, &Options.AutoInteractKeyHeld },
 			{ "Teleport to Marked Quest", &Options.TeleportToQuestKey, &Options.TeleportToQuestKeyHeld },
 			{ "Vacuum Monster", &Options.VacuumMonsterKey, &Options.VacuumMonsterKeyHeld },
 			{ "Auto Puzzle", &Options.AutoPuzzleKey, &Options.AutoPuzzleKeyHeld },
-			{ "Skin Unlocker", &Options.SkinUnlockerKey, &Options.SkinUnlockerKeyHeld },
 		};
 
 		bool AnyConflict = false;

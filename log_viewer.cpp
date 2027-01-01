@@ -86,7 +86,7 @@ namespace LogViewer
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Log Viewer");
+		ImGui::BeginRiskyPanel("Log Viewer", "LOW");
 
 		if (ImGui::Button("Refresh"))
 		{

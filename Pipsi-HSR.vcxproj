@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -178,9 +178,9 @@
 		<ClInclude Include="auto_puzzle.h" />
 		<ClInclude Include="bookmarks.h" />
 		<ClInclude Include="combat_stats.h" />
+    <ClInclude Include="damage_multiplier.h" />
 		<ClInclude Include="esp.h" />
 		<ClInclude Include="log_viewer.h" />
-		<ClInclude Include="skin_unlocker.h" />
 		<ClInclude Include="auto_battle.h" />
 		<ClInclude Include="dialogue_tools.h" />
 		<ClInclude Include="infinite_technique.h" />
@@ -236,9 +236,9 @@
 		<ClCompile Include="auto_puzzle.cpp" />
 		<ClCompile Include="bookmarks.cpp" />
 		<ClCompile Include="combat_stats.cpp" />
+    <ClCompile Include="damage_multiplier.cpp" />
 		<ClCompile Include="esp.cpp" />
 		<ClCompile Include="log_viewer.cpp" />
-		<ClCompile Include="skin_unlocker.cpp" />
 		<ClCompile Include="auto_battle.cpp" />
 		<ClCompile Include="dialogue_tools.cpp" />
 		<ClCompile Include="infinite_technique.cpp" />

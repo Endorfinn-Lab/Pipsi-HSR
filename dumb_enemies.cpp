@@ -18,7 +18,7 @@ namespace DumbEnemies
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Dumb Enemies");
+		ImGui::BeginRiskyPanel("Dumb Enemies", "MED");
 
 		ImGui::Checkbox("Enable", &Options.DumbEnemies);
 

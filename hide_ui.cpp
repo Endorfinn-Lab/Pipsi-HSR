@@ -55,7 +55,7 @@ namespace HideUi
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Hide UI");
+		ImGui::BeginRiskyPanel("Hide UI", "LOW");
 
 		ImGui::Checkbox("Enable", &Options.HideUi);
 		ImGui::SameLine();

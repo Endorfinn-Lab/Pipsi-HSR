@@ -54,7 +54,7 @@ namespace GlobalSpeedChanger
 
 	static float GetWalkSpeed()
 	{
-		return ClampSpeed(Options.GlobalSpeedWalkValue);
+		return ClampSpeed(Options.GlobalSpeedChangerValue);
 	}
 
 	static float GetWorldSpeed()
@@ -64,7 +64,7 @@ namespace GlobalSpeedChanger
 
 	static float GetUiSpeed()
 	{
-		return ClampSpeed(Options.GlobalSpeedUiValue);
+		return ClampSpeed(Options.GlobalSpeedChangerValue);
 	}
 
 	static bool ShouldApply()
@@ -158,7 +158,7 @@ namespace GlobalSpeedChanger
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Global Speed Changer");
+		ImGui::BeginRiskyPanel("Global Speed Changer", "MED");
 
 		ImGui::Checkbox("Enable", &Options.GlobalSpeedChanger);
 		ImGui::SameLine();
@@ -168,11 +168,8 @@ namespace GlobalSpeedChanger
 		{
 			ImGui::Indent();
 
-			ImGui::SliderFloat("Walk Speed", &Options.GlobalSpeedWalkValue, 0.1f, 50.0f, "%.1f");
-			ImGui::SliderFloat("World Speed", &Options.GlobalSpeedChangerValue, 0.1f, 50.0f, "%.1f");
-			ImGui::SliderFloat("UI Speed", &Options.GlobalSpeedUiValue, 0.1f, 50.0f, "%.1f");
-			ImGui::TextDisabled("Walk = local player movement; World = simulation + Time.timeScale;");
-			ImGui::TextDisabled("UI = UIManager tick. Time.deltaTime-driven UI follows World speed.");
+			ImGui::SliderFloat("Speed", &Options.GlobalSpeedChangerValue, 0.1f, 50.0f, "%.1f");
+			ImGui::TextDisabled("Global: walking, world simulation, animations, and UI tick.");
 			ImGui::TextDisabled("Keeps running in dialogues and menus; use Battle Speed Changer in combat.");
 			ImGui::TextDisabled("Presets:");
 			ImGui::SameLine();
@@ -188,9 +185,7 @@ namespace GlobalSpeedChanger
 
 				if (ImGui::SmallButton(Label))
 				{
-					Options.GlobalSpeedWalkValue = Presets[i];
 					Options.GlobalSpeedChangerValue = Presets[i];
-					Options.GlobalSpeedUiValue = Presets[i];
 				}
 
 				ImGui::PopID();

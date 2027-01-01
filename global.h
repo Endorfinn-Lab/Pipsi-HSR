@@ -1,6 +1,8 @@
 #pragma once
 #include <windows.h>
 
+#define PIPSI_VERSION "1.3"
+
 struct OPTIONS
 {
 	unsigned char MenuKey = VK_INSERT;
@@ -31,11 +33,8 @@ struct OPTIONS
 	bool EspMonsters = FALSE;
 	bool EspQuestTarget = TRUE;
 	bool EspTracker = TRUE;
+	bool EspLines = TRUE;
 	float EspMaxDistance = 120.0f;
-
-	bool SkinUnlocker = FALSE;
-	unsigned char SkinUnlockerKey = 0;
-	bool SkinUnlockerKeyHeld = FALSE;
 
 	bool FpsUnlocker = FALSE;
 	int FpsUnlockerValue = 120;
@@ -45,9 +44,7 @@ struct OPTIONS
 	bool GlobalSpeedChanger = FALSE;
 	unsigned char GlobalSpeedChangerKey = 0;
 	bool GlobalSpeedChangerKeyHeld = FALSE;
-	float GlobalSpeedChangerValue = 1.0f;
-	float GlobalSpeedWalkValue = 1.0f;
-	float GlobalSpeedUiValue = 1.0f;
+	float GlobalSpeedChangerValue = 2.0f;
 
 	bool Noclip = FALSE;
 	unsigned char NoclipKey = 0;
@@ -75,6 +72,11 @@ struct OPTIONS
 	unsigned char CombatStatsKey = 0;
 	bool CombatStatsKeyHeld = FALSE;
 
+	bool DamageMultiplier = FALSE;
+	unsigned char DamageMultiplierKey = 0;
+	bool DamageMultiplierKeyHeld = FALSE;
+	float DamageMultiplierValue = 2.0f;
+
 	bool BattleSpeedChanger = FALSE;
 	unsigned char BattleSpeedChangerKey = 0;
 	bool BattleSpeedChangerKeyHeld = FALSE;
@@ -83,10 +85,13 @@ struct OPTIONS
 	bool SkipCutscene = FALSE;
 	bool SkipCutsceneAuto = FALSE;
 
-	bool PhoneSkipChatDelay = FALSE;
+	bool PhoneSkipChatDelay = TRUE;
 	bool PhoneAutoReply = FALSE;
+	float PhoneReplyDelay = 0.15f;
 
 	bool AutoLoot = FALSE;
+	unsigned char AutoLootKey = 0;
+	bool AutoLootKeyHeld = FALSE;
 	float AutoLootDelay = 1.0f;
 	bool AutoLootChests = TRUE;
 	bool AutoLootOtherCollectibles = FALSE;
@@ -94,7 +99,7 @@ struct OPTIONS
 	bool AutoLootContinuous = FALSE;
 	bool AutoLootReturnToStart = TRUE;
 	bool AutoLootOnFoot = FALSE;
-	float AutoLootOnFootRange = 3.5f;
+	float AutoLootOnFootRange = 6.0f;
 
 	bool AutoInteract = FALSE;
 	unsigned char AutoInteractKey = 0;
@@ -151,7 +156,7 @@ struct OPTIONS
 	// Config schema version. Bumped when the saved option layout/defaults
 	// change; older config.cfg files are discarded and recreated with
 	// defaults instead of restoring stale menu/toggle state.
-	unsigned int ConfigVersion = 4;
+	unsigned int ConfigVersion = 5;
 };
 
 extern OPTIONS Options;

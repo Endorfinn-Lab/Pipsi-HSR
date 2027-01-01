@@ -551,7 +551,7 @@ namespace DialogueTools
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Auto Dialogue");
+		ImGui::BeginRiskyPanel("Auto Dialogue", "MED");
 
 		ImGui::Checkbox("Enable", &Options.AutoDialogue);
 		ImGui::SameLine();
@@ -574,6 +574,13 @@ namespace DialogueTools
 
 		ImGui::Separator();
 		ImGui::Checkbox("Auto Choose option", &Options.AutoDialogueChoice);
+		ImGui::SameLine();
+		ImGui::TextColored(ImVec4(1.0f, 0.42f, 0.42f, 1.0f), "[HIGH]");
+
+		if (ImGui::IsItemHovered())
+		{
+			ImGui::SetTooltip("HIGH risk: automatically selects dialogue choices, which can permanently change quest outcomes or skip content. Verify the selected position/keyword before enabling.");
+		}
 
 		if (Options.AutoDialogueChoice)
 		{
@@ -596,7 +603,7 @@ namespace DialogueTools
 
 		ImGui::EndGroupPanel();
 
-		ImGui::BeginGroupPanel("Auto Skip Dialogue / Performance");
+		ImGui::BeginRiskyPanel("Auto Skip Dialogue / Performance", "HIGH");
 
 		ImGui::Checkbox("Enable", &Options.AutoSkipPerformance);
 		ImGui::SameLine();
@@ -610,7 +617,7 @@ namespace DialogueTools
 		ImGui::TextDisabled("Polls every 1.5 s; up to 4 attempts per dialogue/performance.");
 		ImGui::EndGroupPanel();
 
-		ImGui::BeginGroupPanel("Remove Skip Confirmation");
+		ImGui::BeginRiskyPanel("Remove Skip Confirmation", "MED");
 
 		ImGui::Checkbox("Enable", &Options.RemoveSkipDialogueConfirm);
 		ImGui::SameLine();

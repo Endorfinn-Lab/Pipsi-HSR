@@ -184,7 +184,7 @@ namespace Noclip
 
 	void Menu()
 	{
-		ImGui::BeginGroupPanel("Noclip");
+		ImGui::BeginRiskyPanel("Noclip", "MED");
 
 		ImGui::Checkbox("Enable", &Options.Noclip);
 		ImGui::SameLine();
